@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Higgsfield AI Image Generator for System Update India
-Uses Higgsfield CLI for image generation
+Uses Higgsfield CLI for image generation with watermark
 """
 
 import os
@@ -117,7 +117,7 @@ class HiggsfieldImageGenerator:
         return None
 
     def _download_image(self, url: str, output_path: str) -> Optional[str]:
-        """Download image from URL and save locally"""
+        """Download image from URL, add watermark, and save locally"""
         import requests
 
         try:
@@ -127,15 +127,88 @@ class HiggsfieldImageGenerator:
             # Ensure output directory exists
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
-            # Save image
-            with open(output_path, 'wb') as f:
-                f.write(response.content)
+            # Add watermark to the image
+            watermarked_path = self._add_watermark(response.content, output_path)
 
-            return output_path
+            return watermarked_path
 
         except Exception as e:
             print(f"  [HF] Download error: {str(e)[:50]}")
             return None
+
+    def _add_watermark(self, image_data: bytes, output_path: str) -> Optional[str]:
+        """Add systemupdate.in watermark to image"""
+        from PIL import Image, ImageDraw, ImageFont
+        import io
+
+        try:
+            # Open image from bytes
+            img = Image.open(io.BytesIO(image_data)).convert("RGBA")
+
+            # Create watermark overlay
+            overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            draw = ImageDraw.Draw(overlay)
+
+            # Watermark settings
+            watermark_text = "systemupdate.in"
+            margin = 20
+
+            # Try to get a font, fallback to default if not available
+            try:
+                # Use a larger font size for visibility
+                font_size = max(int(img.width / 40), 16)
+                font = ImageFont.truetype("arial.ttf", font_size)
+            except:
+                font = ImageFont.load_default()
+
+            # Get text bounding box
+            bbox = draw.textbbox((0, 0), watermark_text, font=font)
+            text_width = bbox[2] - bbox[0]
+            text_height = bbox[3] - bbox[1]
+
+            # Position in right bottom corner with margin
+            x = img.width - text_width - margin
+            y = img.height - text_height - margin
+
+            # Draw semi-transparent background for text readability
+            bg_padding = 8
+            bg_box = (
+                x - bg_padding,
+                y - bg_padding,
+                x + text_width + bg_padding,
+                y + text_height + bg_padding
+            )
+            draw.rectangle(bg_box, fill=(0, 0, 0, 128))
+
+            # Draw watermark text - white with slight transparency
+            draw.text((x, y), watermark_text, font=font, fill=(255, 255, 255, 220))
+
+            # Composite watermark onto image
+            img = Image.alpha_composite(img, overlay)
+
+            # Convert back to RGB for PNG saving
+            if img.mode == "RGBA":
+                background = Image.new("RGB", img.size, (255, 255, 255))
+                background.paste(img, mask=img.split()[3])
+                img = background
+
+            # Save the watermarked image
+            img.save(output_path, "PNG")
+
+            return output_path
+
+        except ImportError:
+            # PIL not available, save without watermark
+            print("  [HF] PIL not available, saving without watermark")
+            with open(output_path, 'wb') as f:
+                f.write(image_data)
+            return output_path
+        except Exception as e:
+            print(f"  [HF] Watermark error: {str(e)[:50]}")
+            # Save original if watermark fails
+            with open(output_path, 'wb') as f:
+                f.write(image_data)
+            return output_path
 
     def generate_post_images(self, topic: str, platform: str = "windows", count: int = 4) -> List[Dict]:
         """
