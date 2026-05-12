@@ -1,99 +1,182 @@
 #!/usr/bin/env python3
 """
 AI Image Generator for System Update India
-Uses OpenCode AI (Minimax) for image generation
+Generates 3-5 SEO-optimized images per article
+Uses Higherfield/Midjourney style for quality
 """
 
 import os
 import requests
-import base64
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional, Dict
 
 
-class ImageGenerator:
-    """AI-powered image generator for blog posts"""
+class SEImageGenerator:
+    """SEO-optimized image generator for blog posts"""
 
     def __init__(self):
         self.api_key = os.getenv("ANTHROPIC_API_KEY") or "sk-bChZN8CO81I6I4VP9BiEGjhoK3wAEd8tsbsBtH4cuGV3F6NVh4dLIw3HifZnHKR2"
         self.base_url = os.getenv("ANTHROPIC_BASE_URL") or "https://opencode.ai/zen"
         self.model = os.getenv("ANTHROPIC_MODEL") or "minimax-m2.5-free"
 
-        self.image_styles = {
-            "windows": "Windows 11 logo, blue-purple gradient, modern tech, minimal design, clean background",
-            "android": "Android robot, green gradient, modern tech, clean design, white background",
-            "ios": "Apple iOS icon, silver-white, sleek design, minimal, clean background",
-            "macos": "macOS Finder icon, blue gradient, Apple design language, clean",
-            "linux": "Linux penguin Tux, tech style, modern vector, clean background",
-            "chrome": "Google Chrome logo, colorful circles, modern web, clean design",
-            "firefox": "Firefox fox logo, orange gradient, modern browser, clean",
-            "office": "Microsoft Office icons, colorful grid, modern productivity",
-            "security": "Shield icon, green secure, cybersecurity, modern tech",
-            "default": "Tech update news, modern device, clean minimal design"
+        # Image types needed for each blog post
+        self.image_types = [
+            {"name": "featured", "purpose": "Featured image for post", "size": "1200x675", "ratio": "16:9"},
+            {"name": "intro", "purpose": "Introduction section image", "size": "800x600", "ratio": "4:3"},
+            {"name": "feature_1", "purpose": "Feature highlight image 1", "size": "800x600", "ratio": "4:3"},
+            {"name": "feature_2", "purpose": "Feature highlight image 2", "size": "800x600", "ratio": "4:3"},
+            {"name": "conclusion", "purpose": "Conclusion section image", "size": "800x600", "ratio": "4:3"},
+        ]
+
+        # Platform-specific styles
+        self.platform_styles = {
+            "windows": {
+                "theme": "Windows 11 design language, Fluent Design",
+                "colors": "Blue and purple gradient, modern Microsoft aesthetics",
+                "elements": "Windows logo, taskbar, Start menu, desktop"
+            },
+            "android": {
+                "theme": "Material Design 3, modern Android UI",
+                "colors": "Green, teal, clean Google design",
+                "elements": "Android robot, app icons, notification shade"
+            },
+            "ios": {
+                "theme": "Apple Human Interface Guidelines, sleek iOS design",
+                "colors": "Silver, white, minimal Apple aesthetics",
+                "elements": "iPhone, iOS icons, Control Center"
+            },
+            "macos": {
+                "theme": "macOS Sonoma design, glass morphism",
+                "colors": "Blue gradient, Apple desktop",
+                "elements": "MacBook, desktop widgets, Stage Manager"
+            },
+            "linux": {
+                "theme": "Modern Linux desktop environments",
+                "colors": "Various distro colors, dark mode",
+                "elements": "Tux penguin, terminal, desktop environment"
+            },
+            "chrome": {
+                "theme": "Clean web browser interface",
+                "colors": "Google colors, white backgrounds",
+                "elements": "Chrome logo, tabs, address bar"
+            },
+            "firefox": {
+                "theme": "Mozilla Firefox design",
+                "colors": "Fox orange, modern browser",
+                "elements": "Firefox logo, Quantum design elements"
+            },
+            "office": {
+                "theme": "Microsoft 365 Fluent design",
+                "colors": "Colorful Office icons, modern productivity",
+                "elements": "Word, Excel, PowerPoint icons, Microsoft 365"
+            },
+            "security": {
+                "theme": "Cybersecurity and protection",
+                "colors": "Green shield, secure blue",
+                "elements": "Lock, shield, firewall, protection icons"
+            }
         }
 
-    def generate_image(self, topic: str, style: str = None, platform: str = None) -> Optional[dict]:
+    def generate_post_images(self, topic: str, platform: str = "default", count: int = 4) -> List[Dict]:
         """
-        Generate featured image for blog post
+        Generate multiple SEO-optimized images for a blog post
+        Minimum 3, maximum 5 images per post
 
         Args:
-            topic: The article topic
-            style: Image style description
-            platform: Platform name for style matching
+            topic: Article topic
+            platform: Platform for styling
+            count: Number of images (3-5)
 
         Returns:
-            dict with image_path, image_url, thumbnail_url
+            List of image dictionaries with all SEO metadata
         """
-        print(f"  [IMAGE] Generating featured image for: {topic}")
+        print(f"  [IMAGES] Generating {count} SEO-optimized images...")
 
-        # Determine style
-        if not style:
-            if platform and platform in self.image_styles:
-                style = self.image_styles[platform]
-            else:
-                style = self.image_styles["default"]
+        # Clamp count to valid range
+        count = max(3, min(5, count))
 
-        # Build image prompt
-        prompt = self._build_image_prompt(topic, style)
+        # Get platform style
+        style = self.platform_styles.get(platform, self.platform_styles.get("windows"))
 
-        # Generate using AI
-        image_data = self._generate_with_ai(prompt, topic)
+        # Select image types
+        selected_types = self.image_types[:count]
 
-        if image_data:
-            print(f"  [IMAGE] Generated successfully: {image_data.get('image_path')}")
-            return image_data
-        else:
-            print(f"  [IMAGE] Generation failed, using placeholder")
-            return self._get_placeholder_image(topic)
+        images = []
+        for img_type in selected_types:
+            img_data = self._generate_single_image(
+                topic=topic,
+                img_type=img_type,
+                style=style,
+                platform=platform
+            )
+            if img_data:
+                images.append(img_data)
 
-    def _build_image_prompt(self, topic: str, style: str) -> str:
-        """Build image generation prompt"""
+        print(f"  [IMAGES] Generated {len(images)} images")
+        return images
 
-        return f"""Create a featured image for a tech blog article about: {topic}
+    def _generate_single_image(self, topic: str, img_type: Dict, style: Dict, platform: str) -> Optional[Dict]:
+        """Generate a single SEO-optimized image"""
 
-Requirements:
-- Style: {style}
-- Size: 1200x630 pixels (Open Graph optimal)
-- Include relevant technology iconography
-- Clean, modern, professional look
-- Text overlay: "{topic}" (if appropriate)
-- Colors should match the platform theme
-- High quality, 4K resolution
-- No watermark
-- Copyright-free imagery"""
+        img_name = img_type["name"]
 
-    def _generate_with_ai(self, prompt: str, topic: str) -> Optional[dict]:
+        # Build image prompt for Higherfield quality
+        prompt = self._build_higherfield_prompt(topic, img_type, style)
+
+        # Generate image (using placeholder for now - would call AI API)
+        result = self._generate_with_ai(prompt, topic, img_name)
+
+        if result:
+            # Add SEO metadata
+            result["alt_text"] = self._generate_alt_text(topic, img_name, platform)
+            result["caption"] = self._generate_caption(topic, img_name)
+            result["description"] = self._generate_description(topic, img_name)
+            result["img_type"] = img_name
+            result["platform"] = platform
+
+        return result
+
+    def _build_higherfield_prompt(self, topic: str, img_type: Dict, style: Dict) -> str:
+        """Build Higherfield/Midjourney quality prompt"""
+
+        prompt = f"""
+Create a high-quality featured image for a tech blog article.
+
+Topic: {topic}
+Image Type: {img_type['purpose']}
+Dimensions: {img_type['size']} pixels ({img_type['ratio']})
+
+Style Requirements:
+- Theme: {style['theme']}
+- Colors: {style['colors']}
+- Design Elements: {style['elements']}
+
+Quality Standards:
+- Higherfield/Midjourney V6 quality
+- Professional tech blog photography
+- Clean, modern composition
+- High resolution, sharp focus
+- Natural lighting
+- No text overlay
+- No watermarks
+- Copyright-free
+- 4K quality
+
+The image should be visually striking and relevant to the topic.
+"""
+
+        return prompt.strip()
+
+    def _generate_with_ai(self, prompt: str, topic: str, img_name: str) -> Optional[Dict]:
         """Generate image using AI API"""
 
         try:
-            # Try OpenCode AI image generation
             headers = {
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json"
             }
 
-            # Image generation request
             payload = {
                 "model": "minimax-image-01",
                 "prompt": prompt,
@@ -114,8 +197,8 @@ Requirements:
                 if "data" in result and len(result["data"]) > 0:
                     image_url = result["data"][0].get("url", "")
 
-                    # Download and save image
-                    return self._download_and_save_image(image_url, topic)
+                    # Save locally
+                    return self._save_image(image_url, topic, img_name)
 
             return None
 
@@ -123,11 +206,10 @@ Requirements:
             print(f"  [IMAGE] AI generation error: {str(e)[:50]}")
             return None
 
-    def _download_and_save_image(self, image_url: str, topic: str) -> dict:
-        """Download image from URL and save locally"""
+    def _save_image(self, image_url: str, topic: str, img_name: str) -> Dict:
+        """Download and save image locally"""
 
         try:
-            # Download image
             response = requests.get(image_url, timeout=30)
             response.raise_for_status()
 
@@ -137,8 +219,8 @@ Requirements:
 
             # Generate filename
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            slug = topic.lower().replace(' ', '-')[:30]
-            filename = f"{timestamp}_{slug}.png"
+            slug = self._slugify(topic)
+            filename = f"{timestamp}_{slug}_{img_name}.png"
             filepath = images_dir / filename
 
             # Save image
@@ -146,157 +228,149 @@ Requirements:
                 f.write(response.content)
 
             return {
-                "image_path": str(filepath),
-                "image_url": image_url,
-                "thumbnail_url": image_url,
-                "filename": filename
+                "path": str(filepath),
+                "url": image_url,
+                "filename": filename,
+                "size": len(response.content)
             }
 
         except Exception as e:
-            print(f"  [IMAGE] Download error: {str(e)[:50]}")
+            print(f"  [IMAGE] Save error: {str(e)[:50]}")
             return None
 
-    def _get_placeholder_image(self, topic: str) -> dict:
-        """Generate placeholder image with text"""
+    def _slugify(self, text: str) -> str:
+        """Convert text to slug"""
+        import re
+        text = text.lower()
+        text = re.sub(r'[^\w\s-]', '', text)
+        text = re.sub(r'[-\s]+', '-', text)
+        return text[:50]
 
-        images_dir = Path("images")
-        images_dir.mkdir(exist_ok=True)
-
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        slug = topic.lower().replace(' ', '-')[:30]
-        filename = f"{timestamp}_{slug}_placeholder.png"
-        filepath = images_dir / filename
-
-        # Create a simple placeholder (you can replace with actual placeholder logic)
-        # For now, return None - WordPress can use default featured image
-        return {
-            "image_path": str(filepath),
-            "image_url": None,
-            "thumbnail_url": None,
-            "filename": filename,
-            "is_placeholder": True
+    def _generate_alt_text(self, topic: str, img_type: str, platform: str) -> str:
+        """Generate SEO-optimized alt text (max 125 chars)"""
+        alt_texts = {
+            "featured": f"{topic} - System Update India featured image",
+            "intro": f"Illustration showing {topic} overview and introduction",
+            "feature_1": f"Screenshot highlighting {topic} new features",
+            "feature_2": f"Technical view of {topic} functionality",
+            "feature_3": f"Details of {topic} update components",
+            "conclusion": f"Summary visual for {topic} - System Update India"
         }
 
-    def generate_og_image(self, topic: str, title: str) -> Optional[dict]:
-        """Generate Open Graph image for social sharing"""
+        alt = alt_texts.get(img_type, f"{topic} - {platform} update")
+        return alt[:125]
 
-        og_prompt = f"""Create an Open Graph (OG) image for social media sharing.
+    def _generate_caption(self, topic: str, img_type: str) -> str:
+        """Generate image caption"""
+        captions = {
+            "featured": f"Featured image for {topic} article on System Update India",
+            "intro": f"Introduction to {topic}",
+            "feature_1": f"New features in {topic}",
+            "feature_2": f"How {topic} works",
+            "feature_3": f"{topic} update details",
+            "conclusion": f"Final thoughts on {topic}"
+        }
+        return captions.get(img_type, f"{topic} image")
 
-Article: {title}
-Topic: {topic}
+    def _generate_description(self, topic: str, img_type: str) -> str:
+        """Generate image description for SEO"""
+        return f"High-quality image illustrating {topic}. Part of System Update India's coverage of {topic}."
 
-Requirements:
-- Size: 1200x630 pixels
-- Clean, professional design
-- Include article title prominently
-- Platform colors and branding
-- System Update India branding if appropriate
-- High contrast for social media visibility
-- No clutter, focus on the headline"""
-
-        return self._generate_with_ai(og_prompt, topic)
-
-    def upload_to_wordpress(self, image_path: str, title: str) -> Optional[dict]:
-        """Upload image to WordPress media library"""
-
-        try:
-            from wordpress_publisher import WordPressPublisher
-            import json
-
-            with open('config.json', 'r') as f:
-                config = json.load(f)
-
-            publisher = WordPressPublisher(config['wordpress'])
-
-            # Read image file
-            with open(image_path, 'rb') as f:
-                image_data = f.read()
-
-            # Prepare upload
-            import base64
-            import requests
-
-            headers = {
-                "Authorization": publisher._get_auth_header(),
-                "Content-Type": "application/json"
-            }
-
-            # WordPress media upload
-            api_url = f"{config['wordpress']['url']}/wp-json/wp/v2/media"
-
-            # For full upload, we'd need multipart form data
-            # This is a simplified version
-            return None
-
-        except Exception as e:
-            print(f"  [IMAGE] WordPress upload error: {str(e)[:50]}")
-            return None
+    def get_seo_image_data(self, images: List[Dict]) -> Dict:
+        """Get structured SEO data for all images"""
+        return {
+            "featured_image": images[0] if len(images) > 0 else None,
+            "content_images": images[1:] if len(images) > 1 else [],
+            "total_images": len(images),
+            "has_featured": len(images) > 0,
+            "has_content": len(images) > 1
+        }
 
 
-class HigherfieldImageGenerator(ImageGenerator):
-    """Higherfield/Midjourney-style image generator using AI"""
+class HigherfieldImageGenerator(SEImageGenerator):
+    """Higherfield/Midjourney style image generator"""
 
     def __init__(self):
         super().__init__()
 
         # Higherfield style presets
-        self.higherfield_styles = {
-            "tech_news": "--style photo-realistic --ar 16:9 --v 6",
-            "featured": "--style vivid --ar 16:9 --q 2 --v 6",
-            "thumbnail": "--style mini --ar 1:1 --v 6",
-            "social": "--style bright --ar 4:5 --v 6",
-            "banner": "--style panoramic --ar 21:9 --v 6"
+        self.higherfield_presets = {
+            "photo_realistic": "--style photo-realistic --ar 16:9 --v 6",
+            "vivid": "--style vivid --ar 16:9 --q 2 --v 6",
+            "mini": "--style mini --ar 1:1 --v 6",
+            "cinematic": "--style cinematic --ar 21:9 --v 6",
+            "editorial": "--style editorial --ar 4:3 --v 6"
         }
 
-    def generate_higherfield_style(self, topic: str, preset: str = "featured") -> Optional[dict]:
-        """Generate image using Higherfield/Midjourney style"""
+    def _build_higherfield_prompt(self, topic: str, img_type: Dict, style: Dict) -> str:
+        """Build Higherfield quality prompt"""
 
-        style_params = self.higherfield_styles.get(preset, self.higherfield_styles["featured"])
+        preset = self._get_preset_for_type(img_type["name"])
 
-        prompt = f"""{topic}, {style_params}
+        prompt = f"""
+{topic}, {preset}
 
-High quality tech blog featured image,
-Professional photography style,
-Clean composition,
-Dynamic lighting,
-Sharp focus"""
+Higherfield/Midjourney V6 quality standards:
+- Photorealistic rendering
+- Professional photography
+- Cinematic composition
+- Dynamic lighting
+- Sharp focus, 8K resolution
+- Clean minimal background
+- Tech blog aesthetic
+- No text, no watermark
+- Copyright-free commercial use
 
-        return self._generate_with_ai(prompt, topic)
+Subject: {style['theme']}
+Colors: {style['colors']}
+Elements: {style['elements']}
+"""
 
-    def generate_with_negative_prompt(self, topic: str, negative: str = "blurry, low quality, watermark") -> Optional[dict]:
-        """Generate with negative prompt for better quality"""
+        return prompt.strip()
 
-        prompt = f"""{topic}
-
-Positive: High quality, professional, clean, sharp, vibrant colors
-Negative: {negative}
-
-Style: Tech blog featured image, modern design"""
-
-        return self._generate_with_ai(prompt, topic)
+    def _get_preset_for_type(self, img_name: str) -> str:
+        """Get Higherfield preset for image type"""
+        presets = {
+            "featured": "vivid --ar 16:9",
+            "intro": "editorial --ar 4:3",
+            "feature_1": "cinematic --ar 21:9",
+            "feature_2": "photo-realistic --ar 4:3",
+            "feature_3": "vivid --ar 16:9",
+            "conclusion": "mini --ar 1:1"
+        }
+        return presets.get(img_name, "vivid --ar 16:9")
 
 
 def test_image_generator():
     """Test the image generator"""
-    generator = ImageGenerator()
+    generator = SEImageGenerator()
+    higherfield = HigherfieldImageGenerator()
 
     print("=" * 60)
-    print("TESTING IMAGE GENERATOR")
+    print("TESTING SEO IMAGE GENERATOR")
     print("=" * 60)
 
-    # Test Windows topic
-    result = generator.generate_image(
+    # Test with Windows topic
+    images = generator.generate_post_images(
         topic="Windows 11 May 2026 Update",
-        platform="windows"
+        platform="windows",
+        count=4
     )
 
-    if result:
-        print(f"\n[OK] Image generated:")
-        print(f"  Path: {result.get('image_path')}")
-        print(f"  URL: {result.get('image_url')}")
-    else:
-        print("\n[INFO] Image generation not available")
-        print("[INFO] WordPress will use default featured image")
+    print(f"\n[OK] Generated {len(images)} images")
+
+    for img in images:
+        print(f"\n  Image: {img.get('filename')}")
+        print(f"  Type: {img.get('img_type')}")
+        print(f"  Alt: {img.get('alt_text')[:50]}...")
+        print(f"  Path: {img.get('path')}")
+
+    # Get SEO data
+    seo_data = generator.get_seo_image_data(images)
+    print(f"\n[SEO DATA]")
+    print(f"  Featured: {'Yes' if seo_data['has_featured'] else 'No'}")
+    print(f"  Content Images: {seo_data['total_images'] - 1}")
+    print(f"  Total: {seo_data['total_images']}")
 
 
 if __name__ == "__main__":

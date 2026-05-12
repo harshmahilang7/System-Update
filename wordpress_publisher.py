@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
-WordPress Publisher - Formats and publishes SEO-optimized posts
-With proper heading hierarchy, FAQ accordion, and meta tags
+WordPress Publisher - Complete SEO Implementation
+Based on System Update India SEO Checklist
+- H1/H2/H3 hierarchy
+- FAQ accordion
+- Schema markup (Article, HowTo, FAQ, NewsArticle)
+- Image SEO with alt text
+- Yoast/RankMath compatible meta
 """
 
 import base64
 import json
 import requests
 from datetime import datetime
+from typing import List, Dict, Optional
 
 
 class WordPressPublisher:
-    """WordPress REST API Publisher with SEO formatting"""
+    """WordPress REST API Publisher with Complete SEO"""
 
     def __init__(self, config):
         self.url = config['url'].rstrip('/')
@@ -55,42 +61,55 @@ class WordPressPublisher:
 
     def format_content(self, article_data: dict) -> str:
         """
-        Format article content with proper SEO structure:
+        Format article content with complete SEO structure:
         - H1, H2, H3 hierarchy
         - FAQ in accordion format
+        - Image placeholders with SEO alt text
         - Proper paragraph formatting
         """
 
         content = article_data.get('content', '')
 
-        # Format the content with WordPress-compatible HTML
+        # Format headings
         formatted = self._format_headings(content)
+
+        # Add image placeholders with SEO data
+        formatted = self._add_seo_images(formatted, article_data)
+
+        # Convert to HTML
         formatted = self._convert_to_html(formatted)
+
+        # Wrap FAQ in accordion
         formatted = self._wrap_faq_accordion(formatted)
+
+        # Add internal/external links
+        formatted = self._add_seo_links(formatted, article_data)
 
         return formatted
 
     def _format_headings(self, content: str) -> str:
-        """Ensure proper heading hierarchy"""
+        """Ensure proper heading hierarchy (H1, H2, H3 only)"""
 
         lines = content.split('\n')
         result = []
+        h1_count = 0
 
         for line in lines:
             stripped = line.strip()
 
-            # H1 - Article title (only first one)
-            if stripped.startswith('## ') and not any(r.startswith('# ') for r in result):
+            # H1 - Only first occurrence (article title)
+            if stripped.startswith('## ') and h1_count == 0:
                 result.append(f"<h1>{stripped[3:]}</h1>")
-            # H2
+                h1_count += 1
+            # H2 - Main sections
             elif stripped.startswith('### '):
                 result.append(f"<h2>{stripped[4:]}</h2>")
-            # H3
+            # H3 - Sub-sections
             elif stripped.startswith('#### '):
                 result.append(f"<h3>{stripped[5:]}</h3>")
-            # H4
+            # H4 - Convert to bold (not valid in SEO)
             elif stripped.startswith('##### '):
-                result.append(f"<h4>{stripped[6:]}</h4>")
+                result.append(f"<strong>{stripped[6:]}</strong>")
             # Regular content
             elif stripped:
                 result.append(stripped)
@@ -99,18 +118,53 @@ class WordPressPublisher:
 
         return '\n\n'.join(result)
 
+    def _add_seo_images(self, content: str, article_data: dict) -> str:
+        """Add SEO-optimized image placeholders"""
+
+        images = article_data.get('images', [])
+        primary_keyword = article_data.get('primary_keyword', '')
+        topic = article_data.get('title', '')
+
+        # Image insertion points
+        if len(images) >= 1:
+            # Featured image placeholder (after first H2)
+            featured = images[0]
+            featured_html = f"""
+<div class="featured-image">
+    <img src="{featured.get('url', '')}" alt="{featured.get('alt_text', primary_keyword)}" loading="lazy" />
+</div>"""
+
+            # Insert after first H2
+            if '<h2>' in content:
+                content = content.replace('<h2>', f'{featured_html}\n\n<h2>', 1)
+
+        if len(images) >= 2:
+            # Feature images after H2 sections
+            for i, img in enumerate(images[1:4], 1):
+                img_html = f"""
+<figure class="content-image">
+    <img src="{img.get('url', '')}" alt="{img.get('alt_text', f'{topic} - feature {i}')}" loading="lazy" />
+    <figcaption>{img.get('caption', f'{topic} - Feature {i}')}</figcaption>
+</figure>"""
+
+                # Insert after each remaining H2
+                content = content.replace('</h2>', f'</h2>\n{img_html}', 1)
+
+        return content
+
     def _convert_to_html(self, content: str) -> str:
         """Convert markdown-like formatting to HTML"""
 
+        import re
+
         lines = content.split('\n')
         result = []
-
         in_list = False
         in_paragraph = False
 
-        for i, line in enumerate(lines):
+        for line in lines:
             # Skip if already HTML tag
-            if line.startswith('<h') or line.startswith('<'):
+            if line.startswith('<h') or line.startswith('<div') or line.startswith('<figure') or line.startswith('</'):
                 if in_list:
                     result.append('</ul>')
                     in_list = False
@@ -132,51 +186,40 @@ class WordPressPublisher:
                     in_paragraph = False
                 continue
 
-            # Bold text
-            if stripped.startswith('**') and stripped.endswith('**'):
-                text = stripped[2:-2]
-                result.append(f'<strong>{text}</strong>')
-                continue
-
-            # Inline formatting
-            line = stripped
-
             # Bold: **text**
-            import re
-            line = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', line)
+            stripped = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', stripped)
 
             # Italic: *text*
-            line = re.sub(r'\*(.+?)\*', r'<em>\1</em>', line)
+            stripped = re.sub(r'\*(.+?)\*', r'<em>\1</em>', stripped)
 
             # Code: `code`
-            line = re.sub(r'`(.+?)`', r'<code>\1</code>', line)
+            stripped = re.sub(r'`(.+?)`', r'<code>\1</code>', stripped)
 
             # Unordered list items
-            if line.startswith('- ') or line.startswith('* '):
+            if stripped.startswith('- ') or stripped.startswith('* '):
                 if not in_list:
                     result.append('<ul>')
                     in_list = True
-                result.append(f'<li>{line[2:]}</li>')
+                result.append(f'<li>{stripped[2:]}</li>')
             # Ordered list items
-            elif line[0].isdigit() and '.' in line[:3]:
+            elif stripped[0].isdigit() and '.' in stripped[:3]:
                 if not in_list:
                     result.append('<ol>')
                     in_list = True
-                result.append(f'<li>{line[line.find(".")+2:]}</li>')
-            # Close list if we hit a paragraph
+                result.append(f'<li>{stripped[stripped.find(".")+2:]}</li>')
             elif in_list:
                 result.append('</ul>')
                 in_list = False
-                result.append(f'<p>{line}</p>')
+                result.append(f'<p>{stripped}</p>')
                 in_paragraph = True
             # Regular paragraph
             else:
                 if not in_paragraph:
                     result.append('<p>')
                     in_paragraph = True
-                result.append(line)
+                result.append(stripped)
 
-        # Close any open tags
+        # Close open tags
         if in_list:
             result.append('</ul>')
         if in_paragraph:
@@ -185,108 +228,128 @@ class WordPressPublisher:
         return '\n'.join(result)
 
     def _wrap_faq_accordion(self, content: str) -> str:
-        """Wrap FAQ section in accordion HTML"""
+        """Wrap FAQ section in SEO-optimized accordion HTML"""
 
-        # Check if FAQ section exists
         if '### Frequently Asked Questions' not in content:
             return content
 
-        # Add accordion styling
-        accordion_header = """
+        # Add accordion CSS/JS
+        accordion_css = """
 <style>
 .faq-accordion {
     margin: 30px 0;
-}
-.faq-item {
     border: 1px solid #e0e0e0;
     border-radius: 8px;
-    margin-bottom: 10px;
     overflow: hidden;
+}
+.faq-item {
+    border-bottom: 1px solid #e0e0e0;
+}
+.faq-item:last-child {
+    border-bottom: none;
 }
 .faq-question {
     background: #f8f9fa;
-    padding: 15px 20px;
+    padding: 18px 25px;
     cursor: pointer;
     font-weight: 600;
+    font-size: 16px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     transition: background 0.3s;
+    color: #333;
 }
 .faq-question:hover {
     background: #e9ecef;
 }
 .faq-question::after {
     content: '+';
-    font-size: 20px;
+    font-size: 24px;
+    font-weight: 300;
     color: #666;
+    transition: transform 0.3s;
 }
 .faq-item.active .faq-question::after {
     content: '-';
+    transform: rotate(0deg);
 }
 .faq-answer {
-    padding: 0 20px;
+    padding: 0 25px;
     max-height: 0;
     overflow: hidden;
-    transition: max-height 0.3s, padding 0.3s;
+    transition: max-height 0.3s ease, padding 0.3s ease;
+    background: #fff;
 }
 .faq-item.active .faq-answer {
-    padding: 15px 20px;
+    padding: 20px 25px;
     max-height: 500px;
+}
+.faq-answer p {
+    margin: 0 0 10px;
+    line-height: 1.7;
+    color: #555;
+}
+.faq-answer p:last-child {
+    margin-bottom: 0;
 }
 </style>
 <script>
 document.querySelectorAll('.faq-question').forEach(item => {
     item.addEventListener('click', () => {
-        item.parentElement.classList.toggle('active');
+        const faqItem = item.parentElement;
+        const isActive = faqItem.classList.contains('active');
+
+        // Close all
+        document.querySelectorAll('.faq-item').forEach(faq => {
+            faq.classList.remove('active');
+        });
+
+        // Toggle current
+        if (!isActive) {
+            faqItem.classList.add('active');
+        }
     });
 });
-</script>
-"""
+</script>"""
 
-        # Split content to find FAQ section
+        # Split content
         parts = content.split('### Frequently Asked Questions')
 
         if len(parts) < 2:
-            return accordion_header + content
+            return accordion_css + content
 
         before_faq = parts[0]
-        faq_content = '### Frequently Asked Questions' + parts[1]
+        faq_content = parts[1]
 
-        # Parse FAQ questions and answers
-        faq_html = '<div class="faq-accordion">'
+        # Parse FAQ Q&A
+        faq_html = f'{accordion_css}\n<div class="faq-accordion">'
 
         lines = faq_content.split('\n')
         current_question = None
         current_answer = []
-        in_answer = False
 
         for line in lines:
             line_stripped = line.strip()
 
-            # Skip the FAQ header
-            if '### Frequently Asked Questions' in line:
-                continue
-
             # H3 question
-            if line_stripped.startswith('<h3>') and line_stripped.endswith('</h3>'):
+            if line_stripped.startswith('<h3>'):
                 # Save previous Q&A
                 if current_question:
                     faq_html += f'''
 <div class="faq-item">
     <div class="faq-question">{current_question}</div>
-    <div class="faq-answer"><p>{" ".join(current_answer)}</p></div>
+    <div class="faq-answer">
+        <p>{" ".join(current_answer)}</p>
+    </div>
 </div>'''
 
-                current_question = line_stripped[4:-5]  # Remove <h3> and </h3>
+                current_question = line_stripped[4:-5]
                 current_answer = []
-                in_answer = True
-            elif in_answer and line_stripped:
-                # Clean HTML and add to answer
-                clean_line = line_stripped
-                if not clean_line.startswith('<'):
-                    current_answer.append(clean_line)
-                else:
+            elif current_question and line_stripped:
+                # Add to answer
+                clean_line = re.sub(r'<[^>]+>', '', line_stripped)
+                if clean_line:
                     current_answer.append(clean_line)
 
         # Close last FAQ item
@@ -294,25 +357,228 @@ document.querySelectorAll('.faq-question').forEach(item => {
             faq_html += f'''
 <div class="faq-item">
     <div class="faq-question">{current_question}</div>
-    <div class="faq-answer"><p>{" ".join(current_answer)}</p></div>
+    <div class="faq-answer">
+        <p>{" ".join(current_answer)}</p>
+    </div>
 </div>'''
 
         faq_html += '</div>'
 
         return before_faq + faq_html
 
-    def format_seo_meta(self, article_data: dict) -> dict:
-        """Format SEO meta data"""
+    def _add_seo_links(self, content: str, article_data: dict) -> str:
+        """Add internal and external SEO links"""
 
-        meta = {
-            'title': article_data.get('meta_title', article_data.get('title', ''))[:60],
-            'description': article_data.get('meta_desc', '')[:155],
+        primary_keyword = article_data.get('primary_keyword', '')
+        platform = article_data.get('platform', '')
+
+        # Internal links (placeholder - would link to related posts)
+        internal_links = f'''
+<div class="related-links">
+    <h3>Related Updates</h3>
+    <ul>
+        <li><a href="/category/{platform}-updates/">More {platform.title()} Updates</a></li>
+        <li><a href="/windows-updates/">All Windows Updates</a></li>
+    </ul>
+</div>'''
+
+        # External authoritative links
+        external_links = '''
+<div class="sources">
+    <h3>Official Sources</h3>
+    <ul>
+        <li><a href="https://blogs.windows.com/" target="_blank" rel="noopener">Microsoft Windows Blog</a></li>
+        <li><a href="https://learn.microsoft.com/en-us/windows/" target="_blank" rel="noopener">Microsoft Docs</a></li>
+    </ul>
+</div>'''
+
+        # Add before conclusion or at end
+        if '### Final Thoughts' in content:
+            content = content.replace(
+                '### Final Thoughts',
+                f'{external_links}\n\n### Final Thoughts'
+            )
+        else:
+            content += f'\n\n{external_links}'
+
+        return content
+
+    def format_seo_meta(self, article_data: dict) -> dict:
+        """
+        Format complete SEO metadata based on checklist:
+        - SEO Title: Primary Keyword | Site Name (60 chars max)
+        - Meta Description: 150-155 chars
+        - Slug: lowercase-hyphens-only
+        """
+
+        primary_keyword = article_data.get('primary_keyword', '')
+        title = article_data.get('title', '')
+
+        # SEO Title
+        seo_title = f"{primary_keyword} | SystemUpdate"
+        if len(seo_title) > 60:
+            seo_title = seo_title[:57] + "..."
+
+        # Meta Description (150-155 chars)
+        meta_desc = article_data.get('meta_desc', '')
+        if not meta_desc or len(meta_desc) < 100:
+            meta_desc = f"{primary_keyword} - Complete guide with installation steps, new features, and security fixes. Expert advice from System Update India."
+        meta_desc = meta_desc[:155]
+        if len(meta_desc) > 155:
+            meta_desc = meta_desc[:152] + "..."
+
+        # Slug
+        slug = self._create_seo_slug(primary_keyword)
+
+        return {
+            'title': seo_title,
+            'description': meta_desc,
+            'slug': slug,
             'keywords': article_data.get('tags', ''),
-            'og_title': article_data.get('title', '')[:60],
-            'og_description': article_data.get('meta_desc', '')[:155],
+            'author': 'Harsh Mahilang',
+            'og_title': title[:60],
+            'og_description': meta_desc[:155],
         }
 
-        return meta
+    def _create_seo_slug(self, keyword: str) -> str:
+        """Create SEO-friendly slug"""
+        import re
+        slug = keyword.lower()
+        # Remove stop words
+        stop_words = ['a', 'an', 'the', 'is', 'in', 'at', 'on', 'for', 'to', 'of', 'and', 'or']
+        words = slug.split()
+        words = [w for w in words if w not in stop_words]
+        slug = '-'.join(words)
+        # Remove special chars
+        slug = re.sub(r'[^\w-]', '', slug)
+        # Remove multiple hyphens
+        while '--' in slug:
+            slug = slug.replace('--', '-')
+        return slug[:50]
+
+    def generate_schema_markup(self, article_data: dict, schema_type: str = "Article") -> str:
+        """
+        Generate Schema.org JSON-LD markup
+        Types: Article, HowTo, FAQPage, NewsArticle, TechArticle
+        """
+
+        primary_keyword = article_data.get('primary_keyword', '')
+        title = article_data.get('title', '')
+        meta_desc = article_data.get('meta_desc', '')[:200]
+        author = article_data.get('author', 'Harsh Mahilang')
+        category = article_data.get('category', 'Tech Updates')
+
+        # Base schema
+        base_schema = {
+            "@context": "https://schema.org",
+            "@type": schema_type,
+            "headline": title,
+            "description": meta_desc,
+            "author": {
+                "@type": "Person",
+                "name": author,
+                "url": "https://systemupdate.in/about/"
+            },
+            "publisher": {
+                "@type": "Organization",
+                "name": "System Update India",
+                "url": "https://systemupdate.in",
+                "logo": {
+                    "@type": "ImageObject",
+                    "url": "https://systemupdate.in/logo.png"
+                }
+            },
+            "datePublished": datetime.now().isoformat(),
+            "dateModified": datetime.now().isoformat(),
+            "mainEntityOfPage": {
+                "@type": "WebPage",
+                "@id": f"https://systemupdate.in/{article_data.get('slug', '')}/"
+            }
+        }
+
+        # Add featured image
+        images = article_data.get('images', [])
+        if images and images[0].get('url'):
+            base_schema["image"] = {
+                "@type": "ImageObject",
+                "url": images[0]['url'],
+                "width": 1200,
+                "height": 675
+            }
+
+        # Schema-specific fields
+        if schema_type == "Article":
+            base_schema["articleSection"] = category
+            base_schema["keywords"] = article_data.get('tags', '')
+
+        elif schema_type == "NewsArticle":
+            base_schema["articleSection"] = category
+            base_schema["dateline"] = "India"
+            base_schema["keywords"] = article_data.get('tags', '')
+
+        elif schema_type == "FAQPage":
+            base_schema["mainEntity"] = self._generate_faq_schema(article_data.get('content', ''))
+
+        elif schema_type == "HowTo":
+            base_schema["step"] = self._generate_howto_schema(article_data.get('content', ''))
+
+        return json.dumps(base_schema, indent=2)
+
+    def _generate_faq_schema(self, content: str) -> list:
+        """Generate FAQPage schema from content"""
+        faqs = []
+
+        lines = content.split('\n')
+        current_question = None
+        current_answer = []
+
+        for line in lines:
+            line_stripped = line.strip()
+
+            if line_stripped.startswith('<h3>'):
+                if current_question:
+                    faqs.append({
+                        "@type": "Question",
+                        "name": current_question,
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": " ".join(current_answer)
+                        }
+                    })
+                current_question = line_stripped[4:-5]
+                current_answer = []
+            elif current_question and line_stripped:
+                clean = line_stripped.replace('<p>', '').replace('</p>', '')
+                if clean:
+                    current_answer.append(clean)
+
+        if current_question:
+            faqs.append({
+                "@type": "Question",
+                "name": current_question,
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": " ".join(current_answer)
+                }
+            })
+
+        return faqs
+
+    def _generate_howto_schema(self, content: str) -> list:
+        """Generate HowTo schema from content"""
+        steps = []
+
+        lines = content.split('\n')
+        for line in lines:
+            if '<h3>' in line:
+                step_text = line.replace('<h3>', '').replace('</h3>', '')
+                steps.append({
+                    "@type": "HowToStep",
+                    "name": step_text,
+                    "text": step_text
+                })
+
+        return steps[:10]  # Max 10 steps
 
     def get_categories(self):
         """Fetch existing categories"""
@@ -389,6 +655,9 @@ document.querySelectorAll('.faq-question').forEach(item => {
         if not tag_names:
             return []
 
+        if isinstance(tag_names, str):
+            tag_names = [t.strip() for t in tag_names.split(',')]
+
         existing_tags = self.get_tags()
         tag_ids = []
 
@@ -404,32 +673,43 @@ document.querySelectorAll('.faq-question').forEach(item => {
         return tag_ids
 
     def publish(self, article_data: dict) -> dict:
-        """Publish article to WordPress with SEO formatting"""
+        """Publish article with complete SEO"""
 
-        # Format content with proper headings and FAQ accordion
+        # Format content with SEO structure
         formatted_content = self.format_content(article_data)
+
+        # Add schema markup
+        schema_type = article_data.get('schema_type', 'Article')
+        schema_markup = self.generate_schema_markup(article_data, schema_type)
+
+        # Add schema script to content
+        schema_script = f'<script type="application/ld+json">{schema_markup}</script>'
+        formatted_content = schema_script + formatted_content
 
         # Get SEO meta
         seo_meta = self.format_seo_meta(article_data)
 
+        # Prepare post data
         post_data = {
             "title": article_data.get('title', 'Untitled'),
             "content": formatted_content,
-            "slug": article_data.get('slug', ''),
+            "slug": seo_meta['slug'],
             "status": "publish",
             "author": 1,
             "comment_status": "open",
             "ping_status": "open",
+            "excerpt": article_data.get('meta_desc', seo_meta['description'])[:100],
+            # Yoast SEO meta
             "meta": {
                 "_yoast_wpseo_title": seo_meta['title'],
                 "_yoast_wpseo_metadesc": seo_meta['description'],
                 "_yoast_wpseo_focuskw": article_data.get('primary_keyword', ''),
-            }
+                "_yoast_wpseo_schema": schema_markup,
+            },
+            # RankMath compatible
+            "rank_math_title": seo_meta['title'],
+            "rank_math_description": seo_meta['description'],
         }
-
-        # Add excerpt with meta description
-        if seo_meta.get('description'):
-            post_data["excerpt"] = f'<p>{seo_meta["description"]}</p>'
 
         try:
             # Handle categories
@@ -438,12 +718,8 @@ document.querySelectorAll('.faq-question').forEach(item => {
                 post_data["categories"] = [cat_id]
 
             # Handle tags
-            if 'tags' in article_data and article_data['tags']:
-                if isinstance(article_data['tags'], str):
-                    tag_names = [t.strip() for t in article_data['tags'].split(',')]
-                else:
-                    tag_names = article_data['tags']
-                tag_ids = self.get_or_create_tags(tag_names)
+            if 'tags' in article_data:
+                tag_ids = self.get_or_create_tags(article_data['tags'])
                 post_data["tags"] = tag_ids
 
             # Make API call
@@ -468,55 +744,6 @@ document.querySelectorAll('.faq-question').forEach(item => {
                     "error": f"HTTP {response.status_code}: {response.text[:200]}"
                 }
 
-        except requests.exceptions.Timeout:
-            return {"success": False, "error": "Request timed out"}
-        except requests.exceptions.ConnectionError:
-            return {"success": False, "error": "Connection failed"}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
-
-    def update_post(self, post_id: int, article_data: dict) -> dict:
-        """Update existing post"""
-        formatted_content = self.format_content(article_data)
-
-        post_data = {
-            "title": article_data.get('title', ''),
-            "content": formatted_content,
-            "status": "publish"
-        }
-
-        try:
-            response = requests.post(
-                f"{self.api_url}/posts/{post_id}",
-                headers=self._get_headers(),
-                json=post_data,
-                timeout=30
-            )
-
-            if response.status_code == 200:
-                return {
-                    "success": True,
-                    "post_id": post_id,
-                    "url": response.json()['link']
-                }
-            else:
-                return {"success": False, "error": f"HTTP {response.status_code}"}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
-
-    def delete_post(self, post_id: int) -> dict:
-        """Delete a post"""
-        try:
-            response = requests.delete(
-                f"{self.api_url}/posts/{post_id}",
-                headers=self._get_headers(),
-                params={"force": True},
-                timeout=10
-            )
-            if response.status_code == 200:
-                return {"success": True}
-            else:
-                return {"success": False, "error": f"HTTP {response.status_code}"}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
@@ -540,10 +767,45 @@ def test_publisher():
     result = publisher.test_connection()
     print(f"Connection: {result}")
 
-    if result['success']:
-        print("\nFetching categories...")
-        cats = publisher.get_categories()
-        print(f"Categories: {list(cats.keys())[:10]}")
+    # Test schema generation
+    test_data = {
+        "title": "Windows 11 May 2026 Update",
+        "primary_keyword": "Windows 11 May 2026 Update",
+        "meta_desc": "Complete guide to Windows 11 May 2026 update with new features and security fixes.",
+        "tags": ["Windows 11", "Microsoft", "Update", "Security"],
+        "category": "Windows Updates",
+        "content": """
+## Windows 11 May 2026 Update
+
+Here's everything you need to know about this update.
+
+### What's New
+
+New features and improvements.
+
+### How to Install
+
+Step-by-step installation guide.
+
+### FAQ
+
+#### Question 1?
+
+Answer here.
+""",
+        "images": []
+    }
+
+    print("\nTesting SEO meta...")
+    seo = publisher.format_seo_meta(test_data)
+    print(f"SEO Title: {seo['title']}")
+    print(f"Meta Desc: {seo['description']}")
+    print(f"Slug: {seo['slug']}")
+
+    print("\nTesting Schema...")
+    schema = publisher.generate_schema_markup(test_data, "Article")
+    print(f"Schema Type: Article")
+    print(f"Schema Length: {len(schema)} chars")
 
 
 if __name__ == "__main__":

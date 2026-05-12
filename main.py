@@ -161,21 +161,25 @@ class AutoBlogSystem:
 
         self.log(f"SEO Score: {audit_result['overall']}/100, E-E-A-T: {audit_result['eeat']}/100")
 
-        # Step 3b: Generate Featured Image
-        self.log("[STEP 4] Generating featured image...")
+        # Step 4: Generate SEO Images (3-5 per article)
+        self.log("[STEP 4] Generating SEO images (3-5 per article)...")
         platform = topic.get('platform', article_data.get('platform', 'general'))
-        image_result = self.image_gen.generate_image(
+        images = self.image_gen.generate_post_images(
             topic=title,
-            platform=platform
+            platform=platform,
+            count=4  # Generate 4 images: featured + 3 content images
         )
 
-        if image_result and image_result.get('image_url'):
-            self.log(f"Featured image: {image_result.get('image_path')}")
-            article_data['featured_image'] = image_result
+        if images:
+            article_data['images'] = images
+            self.log(f"Generated {len(images)} SEO-optimized images")
+            for i, img in enumerate(images):
+                self.log(f"  [{i+1}] {img.get('filename', 'image')} - {img.get('alt_text', '')[:50]}...")
         else:
-            self.log("Featured image not available, using default")
+            self.log("Image generation failed, continuing without images")
+            article_data['images'] = []
 
-        # Step 4: Add to database (mark as draft first)
+        # Step 5: Add to database (mark as draft first)
         self.log("[STEP 4] Adding to database...")
 
         post_record = {
@@ -277,6 +281,12 @@ class AutoBlogSystem:
             f.write(f"  overall: {audit_result['overall']}\n")
             f.write(f"  eeat: {audit_result['eeat']}\n")
             f.write(f"  readability: {audit_result['readability']}\n")
+            f.write(f"images:\n")
+            for img in article_data.get('images', []):
+                f.write(f"  - filename: {img.get('filename', '')}\n")
+                f.write(f"    type: {img.get('img_type', '')}\n")
+                f.write(f"    alt: {img.get('alt_text', '')}\n")
+                f.write(f"    path: {img.get('path', '')}\n")
             f.write(f"generated_at: {datetime.now().isoformat()}\n")
             f.write(f"---\n\n")
             f.write(article_data['content'])
