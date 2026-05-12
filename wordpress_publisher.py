@@ -11,6 +11,7 @@ Based on System Update India SEO Checklist
 
 import base64
 import json
+import os
 import requests
 from datetime import datetime
 from typing import List, Dict, Optional
@@ -343,6 +344,10 @@ class WordPressPublisher:
         """Wrap FAQ section in SEO-optimized accordion HTML"""
 
         if '### Frequently Asked Questions' not in content:
+            # Check if there are H4 questions without FAQ header
+            if '<h4>' in content:
+                # Find the last H4 before the end and wrap all H4s as FAQ
+                content = self._wrap_all_questions_as_faq(content)
             return content
 
         # Add accordion CSS/JS
@@ -434,7 +439,7 @@ document.querySelectorAll('.faq-question').forEach(item => {
         before_faq = parts[0]
         faq_content = parts[1]
 
-        # Parse FAQ Q&A
+        # Parse FAQ Q&A - handle both H3 and H4 headings
         faq_html = f'{accordion_css}\n<div class="faq-accordion">'
 
         lines = faq_content.split('\n')
@@ -444,8 +449,8 @@ document.querySelectorAll('.faq-question').forEach(item => {
         for line in lines:
             line_stripped = line.strip()
 
-            # H3 question
-            if line_stripped.startswith('<h3>'):
+            # H3 or H4 question
+            if line_stripped.startswith('<h3>') or line_stripped.startswith('<h4>'):
                 # Save previous Q&A
                 if current_question:
                     faq_html += f'''
@@ -477,6 +482,130 @@ document.querySelectorAll('.faq-question').forEach(item => {
         faq_html += '</div>'
 
         return before_faq + faq_html
+
+    def _wrap_all_questions_as_faq(self, content: str) -> str:
+        """Wrap all questions (H4 headings) in accordion format"""
+        import re
+
+        accordion_css = """
+<style>
+.faq-accordion {
+    margin: 30px 0;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    overflow: hidden;
+}
+.faq-item {
+    border-bottom: 1px solid #e0e0e0;
+}
+.faq-item:last-child {
+    border-bottom: none;
+}
+.faq-question {
+    background: #f8f9fa;
+    padding: 18px 25px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: background 0.3s;
+    color: #333;
+}
+.faq-question:hover {
+    background: #e9ecef;
+}
+.faq-question::after {
+    content: '+';
+    font-size: 24px;
+    font-weight: 300;
+    color: #666;
+    transition: transform 0.3s;
+}
+.faq-item.active .faq-question::after {
+    content: '-';
+    transform: rotate(0deg);
+}
+.faq-answer {
+    padding: 0 25px;
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease, padding 0.3s ease;
+    background: #fff;
+}
+.faq-item.active .faq-answer {
+    padding: 20px 25px;
+    max-height: 500px;
+}
+.faq-answer p {
+    margin: 0 0 10px;
+    line-height: 1.7;
+    color: #555;
+}
+.faq-answer p:last-child {
+    margin-bottom: 0;
+}
+</style>
+<script>
+document.querySelectorAll('.faq-question').forEach(item => {
+    item.addEventListener('click', () => {
+        const faqItem = item.parentElement;
+        const isActive = faqItem.classList.contains('active');
+
+        document.querySelectorAll('.faq-item').forEach(faq => {
+            faq.classList.remove('active');
+        });
+
+        if (!isActive) {
+            faqItem.classList.add('active');
+        }
+    });
+});
+</script>"""
+
+        faq_html = f'{accordion_css}\n<div class="faq-accordion">'
+
+        lines = content.split('\n')
+        current_question = None
+        current_answer = []
+
+        for line in lines:
+            line_stripped = line.strip()
+
+            # H4 question
+            if line_stripped.startswith('<h4>'):
+                # Save previous Q&A
+                if current_question:
+                    faq_html += f'''
+<div class="faq-item">
+    <div class="faq-question">{current_question}</div>
+    <div class="faq-answer">
+        <p>{" ".join(current_answer)}</p>
+    </div>
+</div>'''
+
+                current_question = line_stripped[4:-5]
+                current_answer = []
+            elif current_question and line_stripped:
+                # Add to answer
+                clean_line = re.sub(r'<[^>]+>', '', line_stripped)
+                if clean_line:
+                    current_answer.append(clean_line)
+
+        # Close last FAQ item
+        if current_question:
+            faq_html += f'''
+<div class="faq-item">
+    <div class="faq-question">{current_question}</div>
+    <div class="faq-answer">
+        <p>{" ".join(current_answer)}</p>
+    </div>
+</div>'''
+
+        faq_html += '</div>'
+
+        return faq_html
 
     def _add_seo_links(self, content: str, article_data: dict) -> str:
         """Add internal and external SEO links"""
