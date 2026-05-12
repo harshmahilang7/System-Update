@@ -4,9 +4,9 @@ Blog Skill - Auto-blogging system for System Update India
 Usage: python blog_skill.py [command] [args]
 
 Commands:
-  auto              Research + Generate + Publish (fully automatic)
+  auto              Research + Generate + Image + Publish (fully automatic)
   research          Research only (show topics, mark duplicates)
-  topic <name>      Generate single article
+  topic <name>      Generate single article with image
   generate <n>      Generate N articles (default: 5)
   status            Show system + database status
   help              Show this help
@@ -37,7 +37,6 @@ def run_blog_command(args):
     system = AutoBlogSystem()
 
     if command == 'auto':
-        # Full auto mode
         auto_publish = '--no-publish' not in args
         platforms = None
 
@@ -46,14 +45,13 @@ def run_blog_command(args):
                 platforms = args[i + 1].split(',')
 
         print("\n" + "=" * 60)
-        print("  AUTO MODE: Research → Generate → Publish")
-        print("  (Database checks for unique posts)")
+        print("  AUTO MODE: Research → Article → Image → Publish")
+        print("  [Database] [SEO] [Higherfield Images]")
         print("=" * 60)
 
         system.auto_mode(platforms=platforms, limit=5, auto_publish=auto_publish)
 
     elif command == 'research':
-        # Research only mode
         platforms = None
 
         for i, arg in enumerate(args):
@@ -63,38 +61,33 @@ def run_blog_command(args):
         system.research_only(platforms=platforms, limit=5)
 
     elif command == 'topic':
-        # Single topic mode
         if len(args) > 1:
             topic = ' '.join(args[1:])
             auto_publish = '--no-publish' not in args
 
             print("\n" + "=" * 60)
             print(f"  GENERATING: {topic}")
+            print("  [Article] [SEO] [Featured Image]")
             print("=" * 60)
 
             system.generate_single(topic, auto_publish=auto_publish)
         else:
             print("Error: topic requires a name")
-            print("Example: python blog_skill.py topic 'Windows 11 Update'")
 
     elif command == 'generate':
-        # Generate multiple topics
         count = int(args[1]) if len(args) > 1 and args[1].isdigit() else 5
         auto_publish = '--no-publish' not in args
 
         print("\n" + "=" * 60)
-        print(f"  AUTO MODE: Generating {count} unique articles")
+        print(f"  AUTO MODE: Generating {count} articles")
         print("=" * 60)
 
         system.auto_mode(limit=count, auto_publish=auto_publish)
 
     elif command == 'status':
-        # Show system and database status
         print("\n" + "=" * 60)
         print("  SYSTEM STATUS")
         print("=" * 60)
-
-        # Database stats
         system.show_database_stats()
 
     elif command == 'help':
@@ -114,28 +107,28 @@ USAGE:
   python blog_skill.py <command> [options]
 
 COMMANDS:
-  auto              Research + Generate + Publish (fully automatic)
-  research          Research only (show topics, mark duplicates)
-  topic <name>      Generate single article
-  generate <n>      Generate N unique articles (default: 5)
-  status            Show system + database status
+  auto              Full auto: Research + Article + Image + Publish
+  research          Research only (show topics)
+  topic <name>      Generate article with featured image
+  generate <n>      Generate N articles (default: 5)
+  status            Show database statistics
   help              Show this help
 
 OPTIONS:
-  --platforms <list>  Comma-separated: windows,android,macos,ios,linux,chrome,firefox,office
+  --platforms <list>  windows,android,macos,ios,linux,chrome,firefox,office
   --no-publish        Save locally only (don't publish to WordPress)
 
 FEATURES:
-  - Database tracks all posts (prevents duplicates)
-  - SEO formatting with H1/H2/H3 hierarchy
-  - FAQ questions in accordion format
-  - Meta title/description optimization
-  - Auto WordPress publishing
+  [AI] Research     - Web scraping + AI topic discovery
+  [AI] Article      - SEO-optimized content (~1400 words)
+  [AI] Image        - Higherfield-style featured images
+  [DB] Tracking     - Prevents duplicate posts
+  [SEO] Formatting  - H1/H2/H3 hierarchy + FAQ accordion
 
-DATABASE:
-  - SQLite database (posts.db)
-  - Tracks keywords, categories, publication history
-  - Marks already-posted topics
+IMAGES:
+  Platform-specific styles (Windows, Android, iOS, etc.)
+  Open Graph optimized (1200x630)
+  Higherfield/Midjourney quality
 
 EXAMPLES:
   python blog_skill.py auto

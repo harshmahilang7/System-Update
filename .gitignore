@@ -21,6 +21,7 @@ env/
 
 # Generated files
 articles/
+images/
 *.md
 !README.md
 

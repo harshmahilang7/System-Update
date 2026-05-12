@@ -21,10 +21,11 @@ from ai_article_generator import AIArticleGenerator
 from wordpress_publisher import WordPressPublisher
 from seo_audit import SEOAuditor
 from post_database import PostDatabase
+from image_generator import ImageGenerator, HigherfieldImageGenerator
 
 
 class AutoBlogSystem:
-    """Fully automated blogging system with database tracking"""
+    """Fully automated blogging system with database tracking and image generation"""
 
     def __init__(self, config_path="config.json"):
         with open(config_path, 'r') as f:
@@ -36,6 +37,8 @@ class AutoBlogSystem:
         self.publisher = WordPressPublisher(self.config['wordpress'])
         self.auditor = SEOAuditor()
         self.database = PostDatabase()
+        self.image_gen = ImageGenerator()
+        self.higherfield = HigherfieldImageGenerator()
 
         self.log_file = Path("logs/blog_automation.log")
         self.log_file.parent.mkdir(exist_ok=True)
@@ -158,7 +161,21 @@ class AutoBlogSystem:
 
         self.log(f"SEO Score: {audit_result['overall']}/100, E-E-A-T: {audit_result['eeat']}/100")
 
-        # Step 3: Add to database (mark as draft first)
+        # Step 3b: Generate Featured Image
+        self.log("[STEP 4] Generating featured image...")
+        platform = topic.get('platform', article_data.get('platform', 'general'))
+        image_result = self.image_gen.generate_image(
+            topic=title,
+            platform=platform
+        )
+
+        if image_result and image_result.get('image_url'):
+            self.log(f"Featured image: {image_result.get('image_path')}")
+            article_data['featured_image'] = image_result
+        else:
+            self.log("Featured image not available, using default")
+
+        # Step 4: Add to database (mark as draft first)
         self.log("[STEP 4] Adding to database...")
 
         post_record = {
@@ -183,8 +200,8 @@ class AutoBlogSystem:
 
         self.log(f"Added to database (ID: {db_id})")
 
-        # Step 4: Save locally
-        self.log("[STEP 5] Saving locally...")
+        # Step 5: Save locally
+        self.log("[STEP 6] Saving locally...")
         filepath = self._save_locally(article_data, audit_result)
         self.log(f"Saved: {filepath}")
 
@@ -194,13 +211,14 @@ class AutoBlogSystem:
             "word_count": article_data['word_count'],
             "seo_score": audit_result['overall'],
             "filepath": str(filepath),
+            "image_path": image_result.get('image_path') if image_result else None,
             "url": None,
             "status": "draft"
         }
 
-        # Step 5: Publish to WordPress
+        # Step 6: Publish to WordPress
         if auto_publish:
-            self.log("[STEP 6] Publishing to WordPress...")
+            self.log("[STEP 7] Publishing to WordPress...")
 
             pub_result = self.publisher.publish(article_data)
 
