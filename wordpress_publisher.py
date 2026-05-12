@@ -51,13 +51,18 @@ class WordPressPublisher:
         """Upload image to WordPress media library"""
         try:
             import os
+            import shutil
 
             if not os.path.exists(file_path):
                 print(f"  [WP] File not found: {file_path}")
                 return None
 
+            # Prepare image (resize if too large)
+            prepared_path = self._prepare_image_for_upload(file_path)
+            is_temp = prepared_path != file_path
+
             # Read file
-            with open(file_path, 'rb') as f:
+            with open(prepared_path, 'rb') as f:
                 file_data = f.read()
 
             file_name = os.path.basename(file_path)
@@ -75,14 +80,19 @@ class WordPressPublisher:
                 'description': '',
             }
 
-            # Upload to WordPress
+            # Upload to WordPress with longer timeout
+            print(f"  [WP] Uploading {len(file_data) / 1024:.1f} KB...")
             response = requests.post(
                 f"{self.api_url}/media",
                 headers=self._get_headers_multipart(),
                 files=files,
                 data=data,
-                timeout=60
+                timeout=180  # 3 minutes timeout
             )
+
+            # Clean up temp file
+            if is_temp and os.path.exists(prepared_path):
+                os.remove(prepared_path)
 
             if response.status_code in [200, 201]:
                 result = response.json()
@@ -115,6 +125,30 @@ class WordPressPublisher:
         }
 
         return mime_types.get(ext, 'application/octet-stream')
+
+    def _prepare_image_for_upload(self, file_path: str, max_width: int = 1200) -> str:
+        """Resize image if too large for faster upload"""
+        from PIL import Image
+        import os
+
+        try:
+            img = Image.open(file_path)
+
+            # Only resize if wider than max_width
+            if img.width > max_width:
+                ratio = max_width / img.width
+                new_height = int(img.height * ratio)
+                img = img.resize((max_width, new_height), Image.Resampling.LANCZOS)
+
+                # Save to temp file
+                temp_path = file_path.replace('.png', '_temp.png')
+                img.save(temp_path, 'PNG', optimize=True)
+                return temp_path
+
+            return file_path
+        except Exception as e:
+            print(f"  [WP] Image resize error: {str(e)[:50]}")
+            return file_path
 
     def upload_article_images(self, article_data: dict) -> dict:
         """Upload all article images to WordPress and update article_data"""
@@ -164,8 +198,8 @@ class WordPressPublisher:
                 user_data = response.json()
                 return {
                     "success": True,
-                    "user": user_data['name'],
-                    "roles": user_data['roles']
+                    "user": user_data.get('name', 'Unknown'),
+                    "id": user_data.get('id', 1)
                 }
             else:
                 return {"success": False, "error": f"HTTP {response.status_code}"}
@@ -341,271 +375,77 @@ class WordPressPublisher:
         return '\n'.join(result)
 
     def _wrap_faq_accordion(self, content: str) -> str:
-        """Wrap FAQ section in SEO-optimized accordion HTML"""
+        """Wrap FAQ section in WordPress-compatible accordion format"""
+        import re
 
-        if '### Frequently Asked Questions' not in content:
-            # Check if there are H4 questions without FAQ header
-            if '<h4>' in content:
-                # Find the last H4 before the end and wrap all H4s as FAQ
-                content = self._wrap_all_questions_as_faq(content)
+        # Check if FAQ section exists
+        has_faq_header = '### Frequently Asked Questions' in content
+        has_h4_questions = '<h4>' in content
+
+        if not has_faq_header and not has_h4_questions:
             return content
 
-        # Add accordion CSS/JS
+        # Simple WordPress-compatible accordion CSS
         accordion_css = """
 <style>
-.faq-accordion {
-    margin: 30px 0;
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    overflow: hidden;
-}
-.faq-item {
-    border-bottom: 1px solid #e0e0e0;
-}
-.faq-item:last-child {
-    border-bottom: none;
-}
-.faq-question {
-    background: #f8f9fa;
-    padding: 18px 25px;
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 16px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    transition: background 0.3s;
-    color: #333;
-}
-.faq-question:hover {
-    background: #e9ecef;
-}
-.faq-question::after {
-    content: '+';
-    font-size: 24px;
-    font-weight: 300;
-    color: #666;
-    transition: transform 0.3s;
-}
-.faq-item.active .faq-question::after {
-    content: '-';
-    transform: rotate(0deg);
-}
-.faq-answer {
-    padding: 0 25px;
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.3s ease, padding 0.3s ease;
-    background: #fff;
-}
-.faq-item.active .faq-answer {
-    padding: 20px 25px;
-    max-height: 500px;
-}
-.faq-answer p {
-    margin: 0 0 10px;
-    line-height: 1.7;
-    color: #555;
-}
-.faq-answer p:last-child {
-    margin-bottom: 0;
-}
+.faq-accordion-wrap {margin: 30px 0;}
+.faq-item-wrap {border-bottom: 1px solid #ddd;margin: 0;}
+.faq-question-wrap {padding: 18px 20px;background: #f8f9fa;cursor: pointer;font-weight: 600;font-size: 16px;display: flex;justify-content: space-between;align-items: center;}
+.faq-question-wrap:hover {background: #e9ecef;}
+.faq-question-wrap::after {content: "+";font-size: 24px;font-weight: 400;color: #666;}
+.faq-item-wrap.active .faq-question-wrap::after {content: "-";}
+.faq-answer-wrap {display: none;padding: 20px;background: #fff;line-height: 1.7;color: #555;}
+.faq-item-wrap.active .faq-answer-wrap {display: block;}
 </style>
 <script>
-document.querySelectorAll('.faq-question').forEach(item => {
-    item.addEventListener('click', () => {
-        const faqItem = item.parentElement;
-        const isActive = faqItem.classList.contains('active');
-
-        // Close all
-        document.querySelectorAll('.faq-item').forEach(faq => {
-            faq.classList.remove('active');
-        });
-
-        // Toggle current
-        if (!isActive) {
-            faqItem.classList.add('active');
-        }
-    });
-});
+document.addEventListener('DOMContentLoaded',function(){
+document.querySelectorAll('.faq-question-wrap').forEach(function(q){
+q.onclick=function(){
+var p=q.parentElement;
+if(p.classList.contains('active')){
+p.classList.remove('active');
+}else{
+document.querySelectorAll('.faq-item-wrap').forEach(function(i){i.classList.remove('active');});
+p.classList.add('active');}}});});
 </script>"""
 
-        # Split content
-        parts = content.split('### Frequently Asked Questions')
+        # Process FAQ content
+        faq_html = f'{accordion_css}\n<div class="faq-accordion-wrap">'
 
-        if len(parts) < 2:
-            return accordion_css + content
+        # Find FAQ section start
+        if has_faq_header:
+            parts = content.split('### Frequently Asked Questions')
+            before_faq = parts[0]
+            faq_section = parts[1] if len(parts) > 1 else ''
+        else:
+            before_faq = content
+            faq_section = ''
 
-        before_faq = parts[0]
-        faq_content = parts[1]
+        # Find all H4 questions
+        question_pattern = r'<h4>([^<]+)</h4>'
+        questions = [(m.start(), m.group(1)) for m in re.finditer(question_pattern, content)]
 
-        # Parse FAQ Q&A - handle both H3 and H4 headings
-        faq_html = f'{accordion_css}\n<div class="faq-accordion">'
+        if questions:
+            faq_html += '\n'
+            for idx, (pos, question) in enumerate(questions):
+                faq_html += f'<div class="faq-item-wrap">\n<div class="faq-question-wrap">{question}</div>\n'
 
-        lines = faq_content.split('\n')
-        current_question = None
-        current_answer = []
+                # Find answer for this question (text until next H4)
+                start = pos
+                end = questions[idx + 1][0] if idx + 1 < len(questions) else len(content)
+                answer_text = content[start:end]
+                # Clean HTML tags for answer
+                answer = re.sub(r'<[^>]+>', '', answer_text)
+                answer = re.sub(r'\s+', ' ', answer).strip()
+                if answer.startswith(question):
+                    answer = answer[len(question):].strip()
+                answer = answer[:500]  # Limit length
 
-        for line in lines:
-            line_stripped = line.strip()
-
-            # H3 or H4 question
-            if line_stripped.startswith('<h3>') or line_stripped.startswith('<h4>'):
-                # Save previous Q&A
-                if current_question:
-                    faq_html += f'''
-<div class="faq-item">
-    <div class="faq-question">{current_question}</div>
-    <div class="faq-answer">
-        <p>{" ".join(current_answer)}</p>
-    </div>
-</div>'''
-
-                current_question = line_stripped[4:-5]
-                current_answer = []
-            elif current_question and line_stripped:
-                # Add to answer
-                clean_line = re.sub(r'<[^>]+>', '', line_stripped)
-                if clean_line:
-                    current_answer.append(clean_line)
-
-        # Close last FAQ item
-        if current_question:
-            faq_html += f'''
-<div class="faq-item">
-    <div class="faq-question">{current_question}</div>
-    <div class="faq-answer">
-        <p>{" ".join(current_answer)}</p>
-    </div>
-</div>'''
+                faq_html += f'<div class="faq-answer-wrap">{answer}</div>\n</div>\n'
 
         faq_html += '</div>'
 
         return before_faq + faq_html
-
-    def _wrap_all_questions_as_faq(self, content: str) -> str:
-        """Wrap all questions (H4 headings) in accordion format"""
-        import re
-
-        accordion_css = """
-<style>
-.faq-accordion {
-    margin: 30px 0;
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    overflow: hidden;
-}
-.faq-item {
-    border-bottom: 1px solid #e0e0e0;
-}
-.faq-item:last-child {
-    border-bottom: none;
-}
-.faq-question {
-    background: #f8f9fa;
-    padding: 18px 25px;
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 16px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    transition: background 0.3s;
-    color: #333;
-}
-.faq-question:hover {
-    background: #e9ecef;
-}
-.faq-question::after {
-    content: '+';
-    font-size: 24px;
-    font-weight: 300;
-    color: #666;
-    transition: transform 0.3s;
-}
-.faq-item.active .faq-question::after {
-    content: '-';
-    transform: rotate(0deg);
-}
-.faq-answer {
-    padding: 0 25px;
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.3s ease, padding 0.3s ease;
-    background: #fff;
-}
-.faq-item.active .faq-answer {
-    padding: 20px 25px;
-    max-height: 500px;
-}
-.faq-answer p {
-    margin: 0 0 10px;
-    line-height: 1.7;
-    color: #555;
-}
-.faq-answer p:last-child {
-    margin-bottom: 0;
-}
-</style>
-<script>
-document.querySelectorAll('.faq-question').forEach(item => {
-    item.addEventListener('click', () => {
-        const faqItem = item.parentElement;
-        const isActive = faqItem.classList.contains('active');
-
-        document.querySelectorAll('.faq-item').forEach(faq => {
-            faq.classList.remove('active');
-        });
-
-        if (!isActive) {
-            faqItem.classList.add('active');
-        }
-    });
-});
-</script>"""
-
-        faq_html = f'{accordion_css}\n<div class="faq-accordion">'
-
-        lines = content.split('\n')
-        current_question = None
-        current_answer = []
-
-        for line in lines:
-            line_stripped = line.strip()
-
-            # H4 question
-            if line_stripped.startswith('<h4>'):
-                # Save previous Q&A
-                if current_question:
-                    faq_html += f'''
-<div class="faq-item">
-    <div class="faq-question">{current_question}</div>
-    <div class="faq-answer">
-        <p>{" ".join(current_answer)}</p>
-    </div>
-</div>'''
-
-                current_question = line_stripped[4:-5]
-                current_answer = []
-            elif current_question and line_stripped:
-                # Add to answer
-                clean_line = re.sub(r'<[^>]+>', '', line_stripped)
-                if clean_line:
-                    current_answer.append(clean_line)
-
-        # Close last FAQ item
-        if current_question:
-            faq_html += f'''
-<div class="faq-item">
-    <div class="faq-question">{current_question}</div>
-    <div class="faq-answer">
-        <p>{" ".join(current_answer)}</p>
-    </div>
-</div>'''
-
-        faq_html += '</div>'
-
-        return faq_html
 
     def _add_seo_links(self, content: str, article_data: dict) -> str:
         """Add internal and external SEO links"""
