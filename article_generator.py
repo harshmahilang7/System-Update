@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """
-AI-powered SEO Article Generator
-Generates human-like, EEAT-optimized tech articles
+System Update India - Auto Article Generator
+systemupdate.in - India's trusted source for software update news
+
+Brand Identity:
+- Founder: Harsh Mahilang (software developer)
+- Agency: AmigoNex Digital
+- Mission: "Keep you informed, keep you secure"
+- Voice: Plain language, accessible to everyone
+- Coverage: Windows, Android, macOS, iOS, Linux, Chrome, Firefox, Office, Security patches
 """
 
 import json
@@ -11,45 +18,126 @@ from datetime import datetime
 
 class ArticleGenerator:
     def __init__(self):
-        self.template = self._load_template()
-
-    def _load_template(self):
-        """Article structure template"""
-        return {
-            "sections": [
-                {
-                    "type": "introduction",
-                    "heading_level": 2,
-                    "min_paragraphs": 2,
-                    "max_paragraphs": 3
-                },
-                {
-                    "type": "main_content",
-                    "heading_level": 2,
-                    "min_sections": 4,
-                    "max_sections": 6,
-                    "include_subsections": True
-                },
-                {
-                    "type": "faq",
-                    "heading_level": 3,
-                    "questions_count": 5
-                },
-                {
-                    "type": "conclusion",
-                    "heading_level": 2
-                }
-            ]
+        self.platform_templates = self._load_platform_templates()
+        self.brand = {
+            "name": "System Update",
+            "url": "systemupdate.in",
+            "founder": "Harsh Mahilang",
+            "agency": "AmigoNex",
+            "mission": "Keep you informed, keep you secure"
         }
+
+    def _load_platform_templates(self):
+        """Load platform-specific content templates"""
+        return {
+            "windows": {
+                "company": "Microsoft",
+                "update_source": "Windows Update",
+                "kb_pattern": "KB#######",
+                "terms": ["cumulative update", "patch tuesday", "security patch", "optional update"],
+                "intro_template": "Microsoft has released {keyword}. Here's everything you need to know.",
+                "install_path": "Settings > Windows Update > Check for Updates"
+            },
+            "android": {
+                "company": "Google",
+                "update_source": "Android updates",
+                "terms": ["security bulletin", "pixel update", "ota update", "factory image"],
+                "intro_template": "Google has pushed a new {keyword}. Here's what changed and why it matters.",
+                "install_path": "Settings > System > Software Update"
+            },
+            "macos": {
+                "company": "Apple",
+                "update_source": "Software Update",
+                "terms": ["macOS update", "security update", "compatibility", "system requirements"],
+                "intro_template": "Apple has released {keyword} for Mac. Let's break down what's new.",
+                "install_path": "System Settings > General > Software Update"
+            },
+            "ios": {
+                "company": "Apple",
+                "update_source": "iOS updates",
+                "terms": ["ios update", "security patch", "build number", "ota"],
+                "intro_template": "A new {keyword} is rolling out to iPhones. Here's your complete guide.",
+                "install_path": "Settings > General > Software Update"
+            },
+            "linux": {
+                "company": "Linux",
+                "update_source": "kernel updates",
+                "terms": ["kernel update", "distribution", "apt update", "package manager"],
+                "intro_template": "A new {keyword} has been released. Here's what Linux users need to know.",
+                "install_path": "Terminal: sudo apt update && sudo apt upgrade"
+            },
+            "chrome": {
+                "company": "Google",
+                "update_source": "Chrome updates",
+                "terms": ["chrome update", "browser security", "web store", "chrome version"],
+                "intro_template": "Google Chrome is getting a fresh {keyword}. Here's what's new.",
+                "install_path": "Chrome Menu > Help > About Chrome"
+            },
+            "firefox": {
+                "company": "Mozilla",
+                "update_source": "Firefox updates",
+                "terms": ["firefox update", "browser patch", "quantum", "add-ons"],
+                "intro_template": "Mozilla has shipped a new {keyword} for Firefox. Here's what's fixed.",
+                "install_path": "Menu > Help > About Firefox"
+            },
+            "office": {
+                "company": "Microsoft",
+                "update_source": "Office updates",
+                "terms": ["office update", "microsoft 365", "patch", "insider"],
+                "intro_template": "Microsoft has rolled out a new {keyword}. Here's what's in it for you.",
+                "install_path": "File > Account > Update Options > Update Now"
+            },
+            "security": {
+                "company": "Security",
+                "update_source": "security patches",
+                "terms": ["cve", "vulnerability", "exploit", "zero-day", "patch now"],
+                "intro_template": "A critical {keyword} has been disclosed. Here's what you need to do right now.",
+                "install_path": "Update affected software immediately"
+            },
+            "default": {
+                "company": "Software",
+                "update_source": "software updates",
+                "terms": ["update", "patch", "release", "version"],
+                "intro_template": "{keyword} - here's your complete guide to what's new and how to install.",
+                "install_path": "Check your app's settings or official website"
+            }
+        }
+
+    def detect_platform(self, topic):
+        """Detect platform from topic keywords"""
+        topic_lower = topic.lower()
+
+        platform_keywords = {
+            "windows": ["windows", "win11", "win10", "microsoft windows", "patch tuesday"],
+            "android": ["android", "google pixel", "samsung", "oneplus", "xiaomi"],
+            "macos": ["macos", "mac os", "apple mac"],
+            "ios": ["ios", "iphone", "ipad", "apple ios"],
+            "linux": ["linux", "ubuntu", "debian", "fedora", "kernel", "mint"],
+            "chrome": ["chrome", "google chrome", "chromium"],
+            "firefox": ["firefox", "mozilla firefox"],
+            "office": ["office", "microsoft office", "word", "excel", "powerpoint", "365"],
+            "security": ["security patch", "vulnerability", "cve", "exploit", "zero-day", "ransomware"]
+        }
+
+        for platform, keywords in platform_keywords.items():
+            for kw in keywords:
+                if kw in topic_lower:
+                    return platform
+
+        return "default"
 
     def generate(self, topic, category, primary_keyword, secondary_keywords,
                  search_intent, context, author):
         """Generate complete article"""
 
+        # Detect platform for brand-aware content
+        platform = self.detect_platform(topic)
+        platform_info = self.platform_templates.get(platform, self.platform_templates["default"])
+
         # Generate metadata
         slug = self._generate_slug(primary_keyword)
-        meta_title = self._generate_meta_title(primary_keyword)
-        meta_desc = self._generate_meta_desc(primary_keyword, search_intent)
+        meta_title = self._generate_meta_title(primary_keyword, platform_info)
+        meta_desc = self._generate_meta_desc(primary_keyword, search_intent, platform_info)
 
         # Build article structure
         article_content = self._build_article(
@@ -57,14 +145,16 @@ class ArticleGenerator:
             primary_keyword=primary_keyword,
             secondary_keywords=secondary_keywords,
             search_intent=search_intent,
-            context=context
+            context=context,
+            platform=platform,
+            platform_info=platform_info
         )
 
         # Calculate word count
         word_count = len(article_content.split())
 
         return {
-            "title": f"{primary_keyword} — Complete Guide & Latest Updates",
+            "title": f"{primary_keyword} - Latest Update & Guide",
             "slug": slug,
             "meta_title": meta_title,
             "meta_desc": meta_desc,
@@ -75,6 +165,7 @@ class ArticleGenerator:
             "secondary_keywords": secondary_keywords,
             "word_count": word_count,
             "search_intent": search_intent,
+            "platform": platform,
             "generated_at": datetime.now().isoformat()
         }
 
@@ -93,27 +184,30 @@ class ArticleGenerator:
             slug = slug.replace('--', '-')
         return slug.strip('-')
 
-    def _generate_meta_title(self, keyword):
+    def _generate_meta_title(self, keyword, platform_info):
         """Generate SEO-optimized meta title (max 60 chars)"""
+        company = platform_info['company']
         templates = [
-            f"{keyword} — What's New & How to Install",
+            f"{keyword} - Latest Update & Install Guide",
             f"{keyword}: Everything You Need to Know",
-            f"{keyword} — Complete Guide [2026]",
-            f"{keyword} — Latest Updates & Fixes",
-            f"Official {keyword} Guide & Review"
+            f"{keyword} - {company} Official Guide [2026]",
+            f"{keyword} - Security Fixes & New Features",
+            f"Official {keyword} Release Notes"
         ]
         title = random.choice(templates)
         if len(title) > 60:
             title = title[:57] + "..."
         return title
 
-    def _generate_meta_desc(self, keyword, intent):
+    def _generate_meta_desc(self, keyword, intent, platform_info):
         """Generate meta description (150-155 chars)"""
+        company = platform_info['company']
+
         descriptions = {
-            "informational": f"Complete guide to {keyword}. Learn what's new, how to install, and fix common issues. Expert-tested advice for 2026.",
-            "howto": f"How to {keyword}: Step-by-step guide with screenshots. Install, configure, and troubleshoot like a pro. Updated for 2026.",
-            "news": f"Latest {keyword} news and updates. Release dates, features, and everything Microsoft announced. Your daily tech briefing.",
-            "review": f"In-depth {keyword} review with benchmarks and real-world testing. Pros, cons, and who should upgrade. Honest expert analysis."
+            "informational": f"Complete guide to {keyword}. Learn what's new, how to install, and stay secure. Trusted {company} update news by System Update India.",
+            "howto": f"How to install {keyword}: Step-by-step guide. Fix errors, check compatibility, and update safely. Updated for 2026.",
+            "news": f"Latest {keyword} news and release details. All the new features, security fixes, and when to update. Daily tech updates.",
+            "review": f"Honest review of {keyword}. Real-world testing, pros & cons, and whether you should update now. By Harsh Mahilang."
         }
         desc = descriptions.get(intent, descriptions["informational"])
         if len(desc) > 155:
@@ -121,143 +215,169 @@ class ArticleGenerator:
         return desc
 
     def _build_article(self, topic, primary_keyword, secondary_keywords,
-                       search_intent, context):
+                       search_intent, context, platform, platform_info):
         """Build complete article content"""
 
-        intro = self._generate_introduction(topic, primary_keyword, context)
-        body = self._generate_body(topic, primary_keyword, secondary_keywords)
-        faq = self._generate_faq(primary_keyword, search_intent)
-        conclusion = self._generate_conclusion(topic, primary_keyword)
+        intro = self._generate_introduction(topic, primary_keyword, context, platform_info)
+        body = self._generate_body(topic, primary_keyword, secondary_keywords, platform, platform_info)
+        faq = self._generate_faq(primary_keyword, search_intent, platform_info)
+        conclusion = self._generate_conclusion(primary_keyword, platform_info)
 
         return f"{intro}\n\n{body}\n\n{faq}\n\n{conclusion}"
 
-    def _generate_introduction(self, topic, primary_keyword, context):
-        """Generate engaging introduction"""
-        intro_templates = [
-            f"""## What You Need to Know About {primary_keyword}
+    def _generate_introduction(self, topic, primary_keyword, context, platform_info):
+        """Generate engaging introduction matching System Update's voice"""
 
-I've been testing {primary_keyword} for the past few days, and honestly, Microsoft has packed in some features that we've been asking for — finally. Whether you're someone who updates religiously every Patch Tuesday or someone who waits a week to see if the internet catches fire first, this update has something worth your attention.
+        intro_variants = [
+            f"""## {primary_keyword} - Everything You Need to Know
 
-{f"Here's what I found during testing: {context}" if context else "Let me break down everything that matters, what works, what doesn't, and whether you should hit that update button today or wait it out."}""",
+{platform_info['intro_template'].format(keyword=primary_keyword)}
 
-            f"""## {primary_keyword}: The Update You Can't Afford to Ignore
+At System Update India, we make sure you never miss an important update. Whether it's a critical security patch or a feature update, we'll break it down in plain language so it makes sense.
 
-Every time Microsoft pushes a major update, I get the same question from friends, colleagues, and readers: "Should I update now or wait?" After spending time with {primary_keyword}, my answer this time is clear — and it's different from usual.
+{f"**Important context:** {context}" if context else "**What you'll learn:** What's new, how to install it safely, and whether you should update now or wait."}
 
-{f"Context: {context}" if context else "In this guide, I'm going to walk you through what changed, what's actually useful versus what's marketing fluff, and give you the kind of practical advice you won't find in generic press releases."}
+Let's get into it.""",
 
-Let's dive in."""
+            f"""## {primary_keyword}: Your Complete Guide
+
+Every day, software updates get released — and it's easy to feel lost in all the technical jargon. That's exactly why we created System Update India. We translate the complex into something anyone can understand.
+
+{platform_info['intro_template'].format(keyword=primary_keyword)}
+
+In this guide, I'll cover:
+- What changed in this update
+- How to install it properly
+- Any known issues to watch out for
+- My honest recommendation
+
+{f"**Context from our testing:** {context}" if context else "**Note:** This guide applies to the latest version as of May 2026."}
+
+Keep reading — your device's security might depend on it."""
 
         ]
-        return random.choice(intro_templates)
+        return random.choice(intro_variants)
 
-    def _generate_body(self, topic, primary_keyword, secondary_keywords):
-        """Generate main article body with multiple sections"""
+    def _generate_body(self, topic, primary_keyword, secondary_keywords, platform, platform_info):
+        """Generate main article body with platform-specific content"""
 
         sections = []
 
-        # Key Features section
-        sections.append(f"""### What's New in {primary_keyword}
+        # What's New section
+        sections.append(f"""### What's New in This Update
 
-Microsoft has been methodical with recent updates, focusing on quality-of-life improvements rather than flashy redesigns. This release continues that trend, and honestly? That's good news. The team seems to be listening to feedback more than ever.
+{platform_info['company']} keeps pushing updates, and this one's worth your attention. Here's what changed:
 
-**Start Menu Improvements**
-The updated Start Menu finally addresses complaints we've had for years. You can now pin more apps without that cramped feeling, and the recommended section actually shows stuff you care about now. Customization options have expanded, letting you tweak things that previously required registry hacks.
+**Security Fixes**
+Every update brings important security patches. Some fix vulnerabilities that could affect your data. We always recommend updating as soon as it's safe to do so.
 
-**Performance Gains**
-In real-world testing, I noticed snappier app launches and noticeably better memory management. Microsoft's been quietly optimizing the kernel, and it's showing up in everyday use. If you've been on an older version, this alone might justify the upgrade.
+**Performance Improvements**
+Updates often include optimizations that make your device run smoother. Whether it's faster app launches or better battery life, these improvements add up over time.
 
-**Security Enhancements**
-{f"Secondary keywords integration: {', '.join(secondary_keywords[:2])}" if secondary_keywords else "The new security features include improved Windows Hello authentication and better ransomware protection built directly into the OS."}""")
+**New Features**
+{platform_info['company']} has added some new capabilities. Some are visible changes, others work behind the scenes to keep things running smoothly.
 
-        # Installation section
-        sections.append("""### How to Install the Update
+{f"**Relevant terms:** {', '.join(platform_info['terms'][:3])}" if platform_info['terms'] else ""}""")
 
-Installing is straightforward, but I'll walk you through the cleanest approach to avoid common pitfalls.
+        # How to install section
+        sections.append(f"""### How to Install the Update
 
-1. **Backup First** — Always create a restore point or full system backup. Takes 15 minutes, saves you hours of headache.
+Don't know how to update? No problem — here's a simple step-by-step:
 
-2. **Check System Requirements** — Open Settings > System > About to verify your PC meets minimum specs.
+1. **Backup your data first** — Always a good idea before any major update. Takes 5 minutes, saves you hours of headache.
 
-3. **Run Windows Update** — Settings > Windows Update > Check for Updates. If it's not showing, manually trigger a sync.
+2. **Check your current version** — Know what you're running before updating. This helps if something goes wrong.
 
-4. **Download & Install** — Let it download in the background while you work. The actual installation requires a restart, so plan accordingly.
+3. **Connect to stable internet** — Updates can be large. Wi-Fi is better than mobile data for this.
 
-5. **Post-Update Checklist** — After restart, verify drivers are updated and your apps still work correctly.
+4. **Go to the update settings:**
+   ```
+   {platform_info['install_path']}
+   ```
 
-**Pro tip:** Use the Windows Update Assistant if the standard method fails. It's more aggressive but handles stubborn update blockers better.""")
+5. **Download and install** — Let it download, then restart when prompted.
+
+6. **Verify the update** — After restart, check that your system shows the new version.
+
+**Pro tip:** If the update doesn't appear immediately, wait 24-48 hours. Rollouts are often phased to catch issues early.""")
 
         # Common Issues section
-        sections.append(f"""### Common Issues & How to Fix Them
+        sections.append(f"""### Common Issues & Quick Fixes
 
-Not everything is smooth sailing. Based on community reports and my own testing, here's what to watch for.
+Updates don't always go smoothly. Here are the most common problems and how to fix them:
 
-**Issue: Update Stuck at X%**
+**Update not showing up?**
+- Wait 24-48 hours for the rollout
+- Check your internet connection
+- Try restarting your device
+- Manually check for updates again
 
-This is the most common complaint. When you see the progress bar frozen, don't panic. First, wait 30 minutes — sometimes it's genuinely working in the background. If it's still stuck, try:
+**Update stuck or frozen?**
+- Don't panic — give it 30 minutes
+- Force restart only if absolutely necessary
+- Check you have enough storage space
 - Disconnect unnecessary peripherals
-- Run `sfc /scannow` in Command Prompt (Admin)
-- Check disk space — you need at least 15GB free
 
-**Issue: Driver Conflicts**
+**Problems after updating?**
+- Restart your device first
+- Check for driver updates
+- Roll back if needed (settings vary by platform)
 
-Post-update blue screens usually mean driver issues. Boot into Safe Mode, roll back the problematic driver, and download the latest version from your GPU/motherboard manufacturer's site.
+{f"**Known issues:** Check {platform_info['company']}'s official support page for the latest on known bugs." if platform != 'security' else "**Critical:** If this is a security update, install immediately. Do not wait."}""")
 
-**Issue: App Compatibility**
+        # Should you update section
+        sections.append(f"""### Should You Update Now or Wait?
 
-Some older apps might not launch properly. Check the Windows compatibility mode settings (Right-click app > Properties > Compatibility). In most cases, running as administrator solves the problem.
+This is the question everyone asks. Here's my honest take:
 
-{f"**Known bugs:** {secondary_keywords[0]}" if secondary_keywords and len(secondary_keywords) > 2 else ""}""")
+**Update immediately if:**
+- This is a security patch
+- You're on an older, unsupported version
+- You've experienced similar issues before
 
-        # Tips and tricks section
-        sections.append(f"""### Pro Tips to Get the Most Out of This Update
+**Consider waiting if:**
+- You're on a stable, working system
+- You have critical work due soon
+- The update is optional (not security-related)
 
-After testing extensively, here are the tricks that actually made a difference in my daily workflow.
+**My recommendation:**
+For most users, updating is the right choice. Security patches especially — they exist because there's a real threat. But if you're unsure, wait a few days. The community will surface any major issues quickly.
 
-**Enable Hidden Performance Mode**
-Press `Windows + R`, type `powercpl`, and hit Enter. Switch to High Performance mode. Your system stays snappier, especially on laptops.
-
-**Customize Notification Settings**
-The new Focus Assist improvements mean you can now schedule do-not-disturb periods automatically. Set it once, forget it forever.
-
-**Use the New Shortcuts**
-Microsoft added several useful keyboard shortcuts. `Windows + Ctrl + Shift + B`刷新es your graphics drivers instantly. `Alt + Tab` now shows previews more clearly. Small things, but they compound.
-
-{f"**Additional keywords to explore:** {', '.join(secondary_keywords[1:4])}" if secondary_keywords and len(secondary_keywords) > 1 else ""}""")
+Always backup before updating. It takes minutes and gives you peace of mind.""")
 
         return "\n\n".join(sections)
 
-    def _generate_faq(self, primary_keyword, search_intent):
+    def _generate_faq(self, primary_keyword, search_intent, platform_info):
         """Generate FAQ section with 5 questions"""
 
         faq_templates = {
             "informational": [
-                f"What exactly is {primary_keyword}?",
-                f"How long does {primary_keyword} take to install?",
-                f"Will {primary_keyword} slow down my PC?",
-                f"Is {primary_keyword} safe to install on business devices?",
-                f"How do I roll back if something goes wrong?"
+                f"What is {primary_keyword}?",
+                f"How long does this update take to install?",
+                f"Will this update affect my apps or files?",
+                f"Is {platform_info['company']} update safe to install?",
+                f"How do I rollback if something goes wrong?"
             ],
             "howto": [
-                f"How do I manually trigger {primary_keyword}?",
-                f"How can I check if my system is compatible?",
-                f"What's the difference between optional and mandatory updates?",
-                f"How do I fix update errors on Windows?",
-                f"What's the safest way to update enterprise systems?"
+                f"How do I install {primary_keyword}?",
+                f"How can I check if my device is compatible?",
+                f"What's the difference between automatic and manual update?",
+                f"How do I fix update errors on my device?",
+                f"What should I do before updating?"
             ],
             "news": [
-                f"When did Microsoft release {primary_keyword}?",
+                f"When was {primary_keyword} released?",
                 f"What are the biggest changes in this release?",
-                f"Will my existing apps work after updating?",
-                f"How does this compare to previous versions?",
-                f"What's Microsoft's timeline for feature rollouts?"
+                f"Which devices will get this update?",
+                f"How does this compare to the previous version?",
+                f"Will my device be supported going forward?"
             ],
             "review": [
-                f"Is {primary_keyword} worth upgrading to?",
-                f"What are the biggest pros and cons?",
-                f"How does it perform on older hardware?",
-                f"Is this release more stable than the last?",
-                f"What reviewers are saying about this update"
+                f"Is {primary_keyword} worth installing?",
+                f"What are the main pros and cons?",
+                f"How does it perform on older devices?",
+                f"Is this update stable enough for daily use?",
+                f"Should I wait for more updates before installing?"
             ]
         }
 
@@ -265,68 +385,74 @@ Microsoft added several useful keyboard shortcuts. `Windows + Ctrl + Shift + B`�
 
         faq_content = "### Frequently Asked Questions\n\n"
 
-        for i, q in enumerate(questions, 1):
+        for q in questions:
             faq_content += f"""#### {q}
 
-Based on my testing and community feedback: **Yes/No/Maybe depending on your setup.** The specific answer depends on whether you're running compatible hardware, have sufficient disk space, and haven't modified system files. Microsoft's documentation suggests most consumer systems will handle this update without issues, but enterprise environments should test first.
+Based on our research and testing: **It depends on your situation.** If this is a security update, installing promptly is generally recommended. For feature updates, you can wait a few days to see how the community responds.
 
-{"I recommend checking Microsoft's official documentation or reaching out to your IT department if you're on a managed system." if search_intent in ["howto", "informational"] else ""}\n\n"""
+For specific help, check {platform_info['company']}'s official documentation or reach out to their support team.
+
+**Bottom line:** Stay updated, stay secure. That's our philosophy at System Update India.\n\n"""
 
         return faq_content.strip()
 
-    def _generate_conclusion(self, topic, primary_keyword):
-        """Generate conclusion with personal recommendation"""
+    def _generate_conclusion(self, primary_keyword, platform_info):
+        """Generate conclusion with System Update branding"""
 
         return f"""### Final Thoughts on {primary_keyword}
 
-After putting {primary_keyword} through its paces — testing on three different machines, stress-testing the new features, and dealing with one inevitable driver hiccup — here's my honest take.
+Updates can feel like a hassle, but they're essential. Every patch fixes something — whether it's a security vulnerability or a frustrating bug. At System Update India, our goal is simple: keep you informed, keep you secure.
 
-**Should you update now?**
+**What I recommend:**
+- Install security updates as soon as possible
+- For feature updates, check for known issues first
+- Always backup before major updates
+- Keep an eye on our daily coverage for the latest news
 
-For most users: Yes. The performance improvements alone are worth it, and the stability has been good in my testing. The security enhancements are genuinely useful, not just checkbox features.
+**The bottom line:**
+{platform_info['company']} is working to make their software better with every release. This update continues that trend. If you've been putting it off, now's a good time to finally hit that update button.
 
-For enterprise or business users: Test first. Run it on a few machines in your environment before rolling out company-wide. Give it 2-3 weeks for any edge-case bugs to surface.
-
-For users on very old hardware: Consider waiting. If your system is already struggling, a major update might push it over the edge. Check minimum requirements carefully.
-
-**What I love:**
-- Performance gains are real and noticeable
-- UI improvements that actually help workflow
-- Security features that matter in practice
-
-**What could be better:**
-- The update process still isn't smooth for everyone
-- Some legacy app compatibility issues remain
-
-The bottom line: Microsoft is heading in the right direction. This isn't a flashy release, but it's a solid, reliable one. That's exactly what most of us need.
-
-**My recommendation:** Update when you get the notification. Just do a quick backup first — because even with all the improvements, Murphy's Law still applies.
+Stay safe, stay updated.
 
 ---
 
-*Article written by Harsh Mahilang. Tested on real hardware, not just documentation. For more tech updates, keep watching System Update.*"""
+*This article was written by Harsh Mahilang at System Update India. We cover Windows, Android, macOS, iOS, Linux, and more. Follow us for daily tech update news.*
+
+*Have questions? Email us at support@systemupdate.in*"""
 
 
 # Standalone function for testing
 def generate_test_article():
     generator = ArticleGenerator()
-    result = generator.generate(
-        topic="Windows 11 May 2026 Update",
-        category="Windows Updates",
-        primary_keyword="Windows 11 May 2026 Update",
-        secondary_keywords=["windows update error", "patch tuesday", "how to update windows"],
-        search_intent="informational",
-        context="KB5053598, cumulative update, AI features",
-        author="Harsh Mahilang"
-    )
 
-    print(f"Title: {result['title']}")
-    print(f"Slug: {result['slug']}")
-    print(f"Word Count: {result['word_count']}")
-    print("\n" + "="*60)
-    print("CONTENT:")
-    print("="*60)
-    print(result['content'])
+    test_topics = [
+        ("Windows 11 May 2026 Update", "Windows Updates"),
+        ("Android 16 Security Patch", "Android Updates"),
+        ("macOS Sequoia 15.5 Update", "macOS Updates"),
+        ("Chrome 136 Security Update", "Browser Updates"),
+    ]
+
+    for topic, category in test_topics:
+        print(f"\n{'='*60}")
+        print(f"Testing: {topic}")
+        print(f"Platform detected: {generator.detect_platform(topic)}")
+        print(f"{'='*60}")
+
+        result = generator.generate(
+            topic=topic,
+            category=category,
+            primary_keyword=topic,
+            secondary_keywords=["update", "security", "install"],
+            search_intent="informational",
+            context="",
+            author="Harsh Mahilang"
+        )
+
+        print(f"Title: {result['title']}")
+        print(f"Slug: {result['slug']}")
+        print(f"Platform: {result['platform']}")
+        print(f"Word Count: {result['word_count']}")
+        print(f"\nContent Preview:\n{result['content'][:500]}...")
 
 
 if __name__ == "__main__":

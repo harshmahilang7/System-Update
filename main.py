@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 System Update Auto-Blogging System
-Automated SEO content generation and WordPress publishing
+AI-powered article generation + WordPress publishing
+Uses OpenCode AI (Anthropic-compatible API)
 """
 
 import json
@@ -13,24 +14,35 @@ from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
-from article_generator import ArticleGenerator
+load_dotenv()
+
+# Import generators
+from article_generator import ArticleGenerator as TemplateGenerator
+from ai_article_generator import AIArticleGenerator
 from wordpress_publisher import WordPressPublisher
 from seo_audit import SEOAuditor
 
 
 class BlogAutomationSystem:
     def __init__(self, config_path="config.json"):
-        load_dotenv()
-
         with open(config_path, 'r') as f:
             self.config = json.load(f)
 
-        self.generator = ArticleGenerator()
+        # Check if AI API is available
+        self.use_ai = bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("OPENAI_API_KEY"))
+
+        if self.use_ai:
+            print("  🤖 AI mode: OpenCode AI API detected")
+            self.generator = AIArticleGenerator()
+        else:
+            print("  📝 Template mode: Set ANTHROPIC_API_KEY in .env for AI-generated articles")
+            self.generator = TemplateGenerator()
+
         self.publisher = WordPressPublisher(self.config['wordpress'])
         self.auditor = SEOAuditor()
 
     def generate_article(self, topic, category, keywords, intent="informational", context=""):
-        """Generate a complete SEO-optimized article"""
+        """Generate a unique SEO-optimized article"""
         print(f"\n[1/4] Generating article for: {topic}")
 
         article_data = self.generator.generate(
@@ -83,10 +95,15 @@ class BlogAutomationSystem:
             for s in audit_result['suggestions'][:3]:
                 print(f"   • {s}")
 
+        if audit_result['strengths']:
+            print(f"\n📌 STRENGTHS:")
+            for s in audit_result['strengths']:
+                print(f"   ✓ {s}")
+
         print("\n" + "-"*60)
-        print("CONTENT PREVIEW (first 500 chars):")
+        print("CONTENT PREVIEW (first 800 chars):")
         print("-"*60)
-        print(article_data['content'][:500] + "...")
+        print(article_data['content'][:800] + "...")
 
     def publish_article(self, article_data):
         """Publish article to WordPress"""
@@ -125,6 +142,7 @@ class BlogAutomationSystem:
             f.write(f"category: {article_data['category']}\n")
             f.write(f"author: {article_data['author']}\n")
             f.write(f"word_count: {article_data['word_count']}\n")
+            f.write(f"ai_generated: {self.use_ai}\n")
             f.write(f"seo_scores:\n")
             f.write(f"  overall: {audit_result['overall']}\n")
             f.write(f"  eeat: {audit_result['eeat']}\n")
@@ -141,8 +159,8 @@ class BlogAutomationSystem:
 
 def main():
     print("="*60)
-    print("  SYSTEM UPDATE AUTO-BLOGGING SYSTEM")
-    print("  India's Daily Tech Update Blog")
+    print("  SYSTEM UPDATE INDIA - AUTO-BLOGGING SYSTEM")
+    print("  AI-Powered Article Generation")
     print("="*60)
 
     system = BlogAutomationSystem()
@@ -150,51 +168,68 @@ def main():
     print("\n📝 ARTICLE DETAILS")
     print("-"*40)
 
-    topic = input("Topic (e.g., Windows 11 May 2026 Update): ").strip()
-    if not topic:
-        topic = "Windows 11 May 2026 Update"
-
-    category = input("Category [Windows Updates]: ").strip() or "Windows Updates"
-
-    keywords_input = input("Secondary keywords (comma-separated): ").strip()
-    keywords = [k.strip() for k in keywords_input.split(',')] if keywords_input else []
-
-    intent = input("Search intent (informational/howto/news/review) [informational]: ").strip().lower() or "informational"
-
-    context = input("Extra context (version, bugs, etc.): ").strip()
-
-    print("\n" + "="*60)
-
-    article_data = system.generate_article(topic, category, keywords, intent, context)
-
-    audit_result = system.audit_article(article_data)
-
-    system.preview_article(article_data, audit_result)
-
-    print("\n" + "="*60)
-    print("OPTIONS")
-    print("="*60)
-    print("1. Publish to WordPress + Save locally")
-    print("2. Save locally only")
-    print("3. Preview again")
-    print("4. Regenerate with different topic")
-    print("5. Exit")
-
-    choice = input("\nChoice (1-5): ").strip()
-
-    if choice == '1':
-        system.publish_article(article_data)
-        system.save_locally(article_data, audit_result)
-        print("\n🎉 Article published successfully!")
-    elif choice == '2':
-        system.save_locally(article_data, audit_result)
-        print("\n✅ Article saved locally!")
-    elif choice == '3':
-        system.preview_article(article_data, audit_result)
-    elif choice == '4':
-        main()
+    # Use command line args if provided
+    if len(sys.argv) > 1:
+        topic = sys.argv[1]
+        category = sys.argv[2] if len(sys.argv) > 2 else "Tech Updates"
+        keywords = sys.argv[3].split(',') if len(sys.argv) > 3 else []
+        intent = sys.argv[4] if len(sys.argv) > 4 else "informational"
+        context = sys.argv[5] if len(sys.argv) > 5 else ""
     else:
-        print("\nExited. Article data saved to memory.")
+        topic = input("Topic (e.g., Windows 11 May 2026 Update): ").strip()
+        if not topic:
+            topic = "Windows 11 May 2026 Update"
+
+        category = input("Category [Windows Updates]: ").strip() or "Windows Updates"
+
+        keywords_input = input("Secondary keywords (comma-separated): ").strip()
+        keywords = [k.strip() for k in keywords_input.split(',')] if keywords_input else []
+
+        intent = input("Search intent (informational/howto/news/review) [informational]: ").strip().lower() or "informational"
+
+        context = input("Extra context (version, bugs, etc.): ").strip()
+
+    print("\n" + "="*60)
+    print("Generating article...")
+    print("="*60)
+
+    try:
+        article_data = system.generate_article(topic, category, keywords, intent, context)
+        audit_result = system.audit_article(article_data)
+
+        system.preview_article(article_data, audit_result)
+
+        print("\n" + "="*60)
+        print("OPTIONS")
+        print("="*60)
+        print("1. Publish to WordPress + Save locally")
+        print("2. Save locally only")
+        print("3. Preview again (full content)")
+        print("4. Generate new article")
+        print("5. Exit")
+
+        choice = input("\nChoice (1-5): ").strip()
+
+        if choice == '1':
+            system.publish_article(article_data)
+            system.save_locally(article_data, audit_result)
+            print("\n🎉 Article published successfully!")
+        elif choice == '2':
+            system.save_locally(article_data, audit_result)
+            print("\n✅ Article saved locally!")
+        elif choice == '3':
+            print("\n" + "="*60)
+            print("FULL ARTICLE CONTENT:")
+            print("="*60)
+            print(article_data['content'])
+        elif choice == '4':
+            main()
+        else:
+            print("\nExited. Article data saved to memory.")
+
+    except Exception as e:
+        print(f"\n❌ Error: {e}")
+        print("If using AI, check your ANTHROPIC_API_KEY in .env file")
 
 
 if __name__ == "__main__":

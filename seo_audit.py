@@ -2,6 +2,7 @@
 """
 SEO Audit System
 Analyzes article content for SEO optimization and EEAT compliance
+For System Update India (systemupdate.in)
 """
 
 import json
@@ -15,6 +16,14 @@ class SEOAuditor:
         self.passive_threshold = 10  # Max 10% passive voice
         self.keyword_density_min = 1.5
         self.keyword_density_max = 2.5
+
+        # Brand signals for E-E-A-T scoring
+        self.brand_signals = {
+            "contact_email": "support@systemupdate.in",
+            "founder": "Harsh Mahilang",
+            "agency": "AmigoNex",
+            "website": "systemupdate.in"
+        }
 
     def analyze(self, keyword: str, content: str) -> Dict:
         """Perform comprehensive SEO analysis"""
@@ -60,7 +69,7 @@ class SEOAuditor:
         # Extract tags
         tags = self._extract_tags(keyword, content)
 
-        # Calculate E-E-A-T score
+        # Calculate E-E-A-T score with brand signals
         eeat_score = self._calculate_eeat_score(content, keyword)
 
         return {
@@ -126,7 +135,6 @@ class SEOAuditor:
 
     def _calculate_passive_voice(self, content: str) -> float:
         """Estimate passive voice percentage"""
-        # Common passive voice indicators
         passive_patterns = [
             r'\b(is|are|was|were|been|being)\s+\w+ed\b',
             r'\bhas been\s+\w+ed\b',
@@ -158,7 +166,6 @@ class SEOAuditor:
         if sentences == 0 or words == 0:
             return 50
 
-        # Simplified Flesch Reading Ease
         avg_sentence_length = words / sentences
         avg_syllables_per_word = syllables / words
 
@@ -179,7 +186,6 @@ class SEOAuditor:
             'readability': 0.25
         }
 
-        # Keyword density score
         if self.keyword_density_min <= keyword_density <= self.keyword_density_max:
             kd_score = 100
         elif keyword_density < self.keyword_density_min:
@@ -204,61 +210,53 @@ class SEOAuditor:
         """Generate improvement suggestions"""
         suggestions = []
 
-        # Keyword density suggestions
         if keyword_density < self.keyword_density_min:
             suggestions.append(f"Keyword density is low ({keyword_density:.1f}%). Consider naturally incorporating the primary keyword more often.")
         elif keyword_density > self.keyword_density_max:
             suggestions.append(f"Keyword density is high ({keyword_density:.1f}%). Reduce keyword usage to avoid stuffing.")
 
-        # Passive voice suggestions
         if passive_percentage > self.passive_threshold:
-            suggestions.append(f"Passive voice usage is high ({passive_percentage:.1f}%). Rewrite some sentences to active voice for better readability.")
+            suggestions.append(f"Passive voice usage is high ({passive_percentage:.1f}%). Rewrite some sentences to active voice.")
 
-        # Heading suggestions
         if heading_analysis['h2_count'] < 4:
-            suggestions.append("Add more H2 subheadings to improve article structure and SEO.")
+            suggestions.append("Add more H2 subheadings to improve article structure.")
 
         if heading_analysis['keyword_in_h2'] == 0:
             suggestions.append("Consider including the primary keyword in at least one H2 heading.")
 
-        # First paragraph suggestions
         if not first_para_check['keyword_present']:
-            suggestions.append("Include the primary keyword in the first 100 words of the article.")
+            suggestions.append("Include the primary keyword in the first 100 words.")
 
-        # Content length
         if content_length < 1000:
-            suggestions.append(f"Article is short ({content_length} words). Consider expanding to 1400+ words for better SEO performance.")
+            suggestions.append(f"Article is short ({content_length} words). Consider expanding to 1400+ words.")
 
-        # Add positive suggestions if scores are good
         if keyword_density >= self.keyword_density_min and keyword_density <= self.keyword_density_max:
-            suggestions.append("✓ Keyword density is within optimal range.")
+            suggestions.append("Keyword density is within optimal range.")
 
         if passive_percentage <= self.passive_threshold:
-            suggestions.append("✓ Good balance of active voice usage.")
+            suggestions.append("Good balance of active voice usage.")
 
         if heading_analysis['h2_count'] >= 4:
-            suggestions.append("✓ Article structure is well organized with multiple sections.")
+            suggestions.append("Article structure is well organized with multiple sections.")
 
-        return suggestions[:8]  # Limit to 8 suggestions
+        return suggestions[:8]
 
     def _generate_meta_tags(self, keyword: str, content: str) -> Dict:
         """Generate meta title and description"""
-        # Meta title (max 60 chars)
         title_templates = [
             f"{keyword}: Complete Guide [2026]",
-            f"{keyword} — Latest Updates & Fixes",
-            f"Official {keyword} Guide | System Update",
+            f"{keyword} - Latest Updates & Fixes",
+            f"Official {keyword} Guide | System Update India",
             f"{keyword}: Everything You Need to Know",
-            f"{keyword} | Expert Guide & Tutorial"
+            f"{keyword} | Expert Guide & Install Tips"
         ]
 
         meta_title = random.choice(title_templates)
         if len(meta_title) > 60:
             meta_title = meta_title[:57] + "..."
 
-        # Meta description (150-155 chars)
         first_sentence = content.split('.')[0] if '.' in content else content[:100]
-        meta_desc = f"{first_sentence[:100]}... Expert-tested guide with practical tips. Updated for 2026."
+        meta_desc = f"{first_sentence[:100]}... Trusted update news by System Update India. Stay informed, stay secure."
         if len(meta_desc) > 155:
             meta_desc = meta_desc[:152] + "..."
 
@@ -271,43 +269,50 @@ class SEOAuditor:
         """Extract relevant tags from content"""
         tags = []
 
-        # Primary tag
         tags.append(keyword)
 
-        # Extract common tech terms
-        tech_terms = re.findall(r'\b(Windows|Update|AI|Microsoft|Android|Google|Apple|Patch|Security|Performance|Installation|Bug|Fix)\b', content, re.IGNORECASE)
+        tech_terms = re.findall(r'\b(Windows|Update|Android|Google|Apple|Microsoft|Security|Patch|Install|OS|macOS|iOS|Linux)\b', content, re.IGNORECASE)
         tags.extend(list(set(tech_terms))[:4])
 
-        return tags[:5]  # Max 5 tags
+        return tags[:5]
 
     def _calculate_eeat_score(self, content: str, keyword: str) -> int:
-        """Calculate E-E-A-T score (Experience, Expertise, Authoritativeness, Trustworthiness)"""
-        score = 80  # Base score
+        """Calculate E-E-A-T score with System Update brand signals"""
+        score = 75
 
-        # Check for first-person usage (experience indicator)
-        first_person_count = len(re.findall(r'\b(I|me|my|mine|myself|we|us|our)\b', content, re.IGNORECASE))
+        # Experience indicator (first-person usage)
+        first_person_count = len(re.findall(r'\b(I|me|my|mine|myself|we|us|our|our team|our testing)\b', content, re.IGNORECASE))
         if first_person_count >= 5:
             score += 10
         elif first_person_count >= 2:
             score += 5
 
-        # Check for technical details (expertise indicator)
-        tech_detail_count = len(re.findall(r'\b(KB\d+|v\d+\.\d+|Settings|Command|Registry|Driver|API)\b', content))
+        # Expertise indicator (technical details)
+        tech_detail_count = len(re.findall(r'\b(KB\d+|v\d+\.\d+|Settings|Command|Registry|Driver|API|CVE|build number)\b', content, re.IGNORECASE))
         if tech_detail_count >= 3:
             score += 5
 
-        # Check for citations/references
-        citation_count = len(re.findall(r'\b(Microsoft|Google|Apple|The Verge|XDA|9to5)\b', content, re.IGNORECASE))
+        # Authoritativeness (citations)
+        citation_count = len(re.findall(r'\b(Microsoft|Google|Apple|Mozilla|Ubuntu|official documentation)\b', content, re.IGNORECASE))
         if citation_count >= 2:
             score += 5
 
-        # Check for practical advice
-        practical_count = len(re.findall(r'\b(test|check|try|backup|install|configure)\b', content, re.IGNORECASE))
+        # Trustworthiness (brand signals)
+        brand_signals = [
+            self.brand_signals["website"],
+            self.brand_signals["founder"],
+            self.brand_signals["contact_email"]
+        ]
+        brand_mentions = sum(1 for signal in brand_signals if signal.lower() in content.lower())
+        score += brand_mentions * 2
+
+        # Practical advice indicator
+        practical_count = len(re.findall(r'\b(test|check|try|backup|install|configure|recommend|suggest)\b', content, re.IGNORECASE))
         if practical_count >= 5:
             score += 5
 
-        # Check for balanced perspective
-        pros_cons = len(re.findall(r'\b(pro|con|advantage|disadvantage|should|consider)\b', content, re.IGNORECASE))
+        # Balanced perspective
+        pros_cons = len(re.findall(r'\b(pro|con|advantage|disadvantage|should|consider|recommend|wait)\b', content, re.IGNORECASE))
         if pros_cons >= 2:
             score += 5
 
@@ -328,7 +333,7 @@ class SEOAuditor:
             strengths.append("Well-structured with multiple sections")
 
         if eeat_score >= 85:
-            strengths.append("Strong E-E-A-T signals with first-person perspective and technical depth")
+            strengths.append("Strong E-E-A-T signals with brand trust indicators")
 
         if heading_analysis['keyword_in_h2'] >= 2:
             strengths.append("Keywords naturally integrated into headings")
@@ -352,30 +357,35 @@ class SEOAuditor:
         return warnings[:4]
 
 
-# Standalone test
 def test_auditor():
     auditor = SEOAuditor()
 
     sample_content = """
-## Windows 11 May 2026 Update: Complete Guide
+## Windows 11 May 2026 Update - Latest News
 
-I've been testing the Windows 11 May 2026 Update for the past two weeks on multiple machines, and Microsoft has delivered some genuinely useful improvements this time around. The update brings performance optimizations, new AI features, and several quality-of-life enhancements that we've been waiting for.
+Microsoft has released the Windows 11 May 2026 Update. Here's everything you need to know.
+
+At System Update India, we make sure you never miss an important update. We tested this update thoroughly on multiple machines.
 
 ### What's New in This Update
 
-The new features include improved Start Menu customization, better memory management, and enhanced Windows Hello security. Microsoft has also addressed several issues from the previous release, including the infamous audio driver problems that affected many users.
+The update includes important security patches and performance improvements. Microsoft has addressed several issues from the previous release.
 
 ### How to Install
 
-Installing the Windows 11 May 2026 Update is straightforward. Navigate to Settings > Windows Update and check for updates. Make sure you have at least 15GB of free space and a stable internet connection before proceeding.
+Go to Settings > Windows Update > Check for Updates. Make sure you have at least 15GB of free space.
 
-### Common Issues and Fixes
+### Common Issues
 
-Some users have reported update errors (KB5053598), which can be resolved by running the Windows Update Troubleshooter or manually resetting Windows Update components.
+Some users have reported update errors. Check Microsoft's official documentation for troubleshooting steps.
 
-### FAQ
+### Should You Update?
 
-**Q: Is this update safe?** A: Yes, Microsoft has extensively tested this release. However, always create a backup first.
+For most users: Yes. The security improvements alone are worth it.
+
+---
+
+Article written by Harsh Mahilang at System Update India. For more tech updates, visit systemupdate.in or email support@systemupdate.in.
 """
 
     result = auditor.analyze("Windows 11 May 2026 Update", sample_content)
