@@ -24,6 +24,9 @@ articles/
 *.md
 !README.md
 
+# Database
+posts.db
+
 # Logs
 *.log
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 System Update India - Fully Automated Blogging System
-AI Research → AI Article → Auto Publish
+AI Research → AI Article → Auto Publish with Database
 """
 
 import json
@@ -20,10 +20,11 @@ from research_agent import ResearchAgent
 from ai_article_generator import AIArticleGenerator
 from wordpress_publisher import WordPressPublisher
 from seo_audit import SEOAuditor
+from post_database import PostDatabase
 
 
 class AutoBlogSystem:
-    """Fully automated blogging system"""
+    """Fully automated blogging system with database tracking"""
 
     def __init__(self, config_path="config.json"):
         with open(config_path, 'r') as f:
@@ -34,6 +35,7 @@ class AutoBlogSystem:
         self.generator = AIArticleGenerator()
         self.publisher = WordPressPublisher(self.config['wordpress'])
         self.auditor = SEOAuditor()
+        self.database = PostDatabase()
 
         self.log_file = Path("logs/blog_automation.log")
         self.log_file.parent.mkdir(exist_ok=True)
@@ -51,19 +53,15 @@ class AutoBlogSystem:
     def auto_mode(self, platforms: list = None, limit: int = 5, auto_publish: bool = True):
         """
         Fully automated mode: research → generate → publish
-
-        Args:
-            platforms: List of platforms to cover (None = all)
-            limit: Maximum articles to generate
-            auto_publish: If True, publish automatically; if False, save locally
+        Checks database for unique topics to avoid duplicates
         """
         self.log("=" * 50)
         self.log("STARTING AUTO MODE")
         self.log("=" * 50)
 
         # Step 1: AI Research
-        self.log("Step 1: AI Researching latest updates...")
-        research_result = self.researcher.research_latest_updates(platforms=platforms, limit=limit)
+        self.log("[STEP 1] AI Researching latest updates...")
+        research_result = self.researcher.research_latest_updates(platforms=platforms, limit=limit * 2)
 
         topics = research_result.get("topics", [])
 
@@ -71,19 +69,27 @@ class AutoBlogSystem:
             self.log("No topics found. Exiting.", "WARNING")
             return
 
-        self.log(f"Found {len(topics)} topics to cover")
+        # Step 2: Filter out already posted topics
+        self.log("[STEP 2] Checking for unique topics...")
+        unique_topics = self._filter_unique_topics(topics, limit)
 
-        # Step 2: Generate and optionally publish each topic
+        if not unique_topics:
+            self.log("All topics already posted. Try different platforms.", "WARNING")
+            return
+
+        self.log(f"Found {len(unique_topics)} unique topics")
+
+        # Step 3: Generate and optionally publish each topic
         results = []
 
-        for i, topic in enumerate(topics, 1):
+        for i, topic in enumerate(unique_topics, 1):
             self.log("-" * 50)
-            self.log(f"Processing topic {i}/{len(topics)}: {topic.get('title', 'Unknown')}")
+            self.log(f"[TOPIC {i}/{len(unique_topics)}] {topic.get('title', 'Unknown')}")
 
             try:
                 result = self._process_topic(topic, auto_publish=auto_publish)
                 results.append(result)
-                self.log(f"Topic {i} completed successfully")
+                self.log(f"Topic {i} completed: {result.get('status', 'unknown')}")
             except Exception as e:
                 self.log(f"Topic {i} failed: {e}", "ERROR")
                 results.append({"success": False, "topic": topic.get('title'), "error": str(e)})
@@ -104,14 +110,31 @@ class AutoBlogSystem:
 
         return results
 
+    def _filter_unique_topics(self, topics: list, limit: int) -> list:
+        """Filter out topics that have already been posted"""
+        unique = []
+
+        for topic in topics:
+            title = topic.get('title', '')
+            keyword = topic.get('title', '')  # Use title as keyword
+
+            # Check if already posted
+            if not self.database.post_exists(title=title, keyword=keyword):
+                unique.append(topic)
+
+            if len(unique) >= limit:
+                break
+
+        return unique
+
     def _process_topic(self, topic: Dict, auto_publish: bool = True) -> Dict:
         """Process a single topic: generate article and publish"""
 
         title = topic.get('title', '')
         category = topic.get('category', 'Tech Updates')
 
-        # Step 2: Generate Article
-        self.log("Step 2: Generating article with AI...")
+        # Step 1: Generate Article
+        self.log("[STEP 2] Generating article with AI...")
 
         article_data = self.generator.generate(
             topic=title,
@@ -125,8 +148,8 @@ class AutoBlogSystem:
 
         self.log(f"Article generated: {article_data['word_count']} words")
 
-        # Step 3: SEO Audit
-        self.log("Step 3: Running SEO audit...")
+        # Step 2: SEO Audit
+        self.log("[STEP 3] Running SEO audit...")
 
         audit_result = self.auditor.analyze(
             keyword=title,
@@ -135,12 +158,35 @@ class AutoBlogSystem:
 
         self.log(f"SEO Score: {audit_result['overall']}/100, E-E-A-T: {audit_result['eeat']}/100")
 
-        # Step 4: Publish or Save Locally
-        self.log("Step 4: Saving article...")
+        # Step 3: Add to database (mark as draft first)
+        self.log("[STEP 4] Adding to database...")
 
-        # Save locally first
+        post_record = {
+            'title': title,
+            'slug': article_data['slug'],
+            'primary_keyword': title,
+            'category': category,
+            'word_count': article_data['word_count'],
+            'seo_score': audit_result['overall'],
+            'eeat_score': audit_result['eeat'],
+            'status': 'draft',
+            'source': 'ai',
+            'platform': article_data.get('platform', 'general'),
+            'research_data': topic
+        }
+
+        db_id = self.database.add_post(post_record)
+
+        if db_id == -1:
+            self.log("Post already exists in database, skipping.", "WARNING")
+            return {"success": False, "topic": title, "error": "Duplicate post"}
+
+        self.log(f"Added to database (ID: {db_id})")
+
+        # Step 4: Save locally
+        self.log("[STEP 5] Saving locally...")
         filepath = self._save_locally(article_data, audit_result)
-        self.log(f"Saved locally: {filepath}")
+        self.log(f"Saved: {filepath}")
 
         result = {
             "success": True,
@@ -148,16 +194,27 @@ class AutoBlogSystem:
             "word_count": article_data['word_count'],
             "seo_score": audit_result['overall'],
             "filepath": str(filepath),
-            "url": None
+            "url": None,
+            "status": "draft"
         }
 
+        # Step 5: Publish to WordPress
         if auto_publish:
-            self.log("Step 5: Publishing to WordPress...")
+            self.log("[STEP 6] Publishing to WordPress...")
 
             pub_result = self.publisher.publish(article_data)
 
             if pub_result.get("success"):
                 result["url"] = pub_result.get("url")
+                result["status"] = "published"
+
+                # Update database with WordPress details
+                self.database.update_post(db_id, {
+                    'wordpress_id': pub_result.get('post_id'),
+                    'wordpress_url': pub_result.get('url'),
+                    'status': 'published'
+                })
+
                 self.log(f"Published: {pub_result.get('url')}")
             else:
                 self.log(f"Publish failed: {pub_result.get('error', 'Unknown')}", "WARNING")
@@ -168,11 +225,9 @@ class AutoBlogSystem:
         """Extract secondary keywords from topic"""
         keywords = []
 
-        # From key points
         for point in topic.get('key_points', [])[:3]:
             keywords.append(point)
 
-        # From category
         keywords.append(topic.get('category', ''))
 
         return keywords[:5]
@@ -212,7 +267,7 @@ class AutoBlogSystem:
 
     def research_only(self, platforms: list = None, limit: int = 5) -> Dict:
         """Research only mode - show topics without generating articles"""
-        self.log("Starting research mode (no article generation)...")
+        self.log("Starting research mode...")
 
         result = self.researcher.research_latest_updates(platforms=platforms, limit=limit)
 
@@ -226,17 +281,22 @@ class AutoBlogSystem:
             print("No topics found.")
             return result
 
+        # Check which are already posted
         for i, topic in enumerate(topics, 1):
-            print(f"\n{i}. {topic.get('title', 'N/A')}")
+            title = topic.get('title', '')
+            is_posted = self.database.post_exists(title=title)
+
+            status_icon = "[POSTED]" if is_posted else "[NEW]"
+            print(f"\n{i}. {status_icon} {topic.get('title', 'N/A')}")
             print(f"   Status: {topic.get('status', 'N/A')}")
             print(f"   Urgency: {topic.get('urgency', 'N/A')}")
             print(f"   Category: {topic.get('category', 'N/A')}")
-            print(f"   Summary: {topic.get('summary', 'N/A')}")
-            print(f"   Key Points: {', '.join(topic.get('key_points', []))}")
-            print(f"   Sources: {', '.join(topic.get('sources', []))}")
+            print(f"   Summary: {topic.get('summary', 'N/A')[:100]}...")
 
         print("\n" + "=" * 60)
         print(f"Total: {len(topics)} topics")
+        new_count = sum(1 for t in topics if not self.database.post_exists(title=t.get('title', '')))
+        print(f"New (not posted): {new_count}")
         print("=" * 60)
 
         return result
@@ -245,11 +305,20 @@ class AutoBlogSystem:
         """Generate single article for specific topic"""
         self.log(f"Generating article for: {topic}")
 
+        # Check if already posted
+        if self.database.post_exists(keyword=topic):
+            self.log("This topic has already been posted!", "WARNING")
+            existing = self.database.get_post_by_keyword(topic)
+            if existing:
+                self.log(f"Existing post: {existing.get('wordpress_url', 'Local only')}")
+
         topic_data = {
             "title": topic,
             "summary": "",
             "key_points": [],
-            "category": self._detect_category(topic)
+            "category": self._detect_category(topic),
+            "status": "released",
+            "urgency": "medium"
         }
 
         result = self._process_topic(topic_data, auto_publish=auto_publish)
@@ -260,6 +329,7 @@ class AutoBlogSystem:
         print(f"Title: {result.get('title')}")
         print(f"Words: {result.get('word_count')}")
         print(f"SEO Score: {result.get('seo_score')}")
+        print(f"Status: {result.get('status', 'draft')}")
         if result.get('url'):
             print(f"URL: {result.get('url')}")
         print(f"Saved: {result.get('filepath')}")
@@ -291,6 +361,25 @@ class AutoBlogSystem:
 
         return "Tech Updates"
 
+    def show_database_stats(self):
+        """Show database statistics"""
+        stats = self.database.get_stats()
+
+        print("\n" + "=" * 60)
+        print("DATABASE STATUS")
+        print("=" * 60)
+        print(f"Total Posts: {stats['total_posts']}")
+        print(f"Published: {stats['published']}")
+        print(f"Drafts: {stats['drafts']}")
+        print(f"Keywords Tracked: {stats['keywords_tracked']}")
+
+        if stats['top_categories']:
+            print("\nTop Categories:")
+            for cat, count in stats['top_categories']:
+                print(f"  - {cat}: {count}")
+
+        print("=" * 60)
+
 
 def main():
     """CLI interface for the auto blogging system"""
@@ -298,11 +387,10 @@ def main():
     print("=" * 60)
     print("  SYSTEM UPDATE INDIA - AUTO BLOGGING SYSTEM")
     print("  AI Research + AI Article + Auto Publish")
+    print("  Database tracking for unique posts")
     print("=" * 60)
 
-    # Parse arguments
     args = sys.argv[1:]
-
     system = AutoBlogSystem()
 
     if not args:
@@ -311,22 +399,20 @@ def main():
         print("1. Auto Mode (Research + Generate + Publish)")
         print("2. Research Only")
         print("3. Generate Single Article")
-        print("4. Help")
+        print("4. Database Status")
+        print("5. Help")
 
-        choice = input("\nChoice (1-4): ").strip()
+        choice = input("\nChoice (1-5): ").strip()
 
         if choice == '1':
             platforms = input("Platforms (comma-separated, Enter for all): ").strip()
             platforms = [p.strip() for p in platforms.split(',')] if platforms else None
-
             auto = input("Auto-publish to WordPress? (y/n): ").strip().lower() != 'n'
-
             system.auto_mode(platforms=platforms, limit=5, auto_publish=auto)
 
         elif choice == '2':
             platforms = input("Platforms (comma-separated, Enter for all): ").strip()
             platforms = [p.strip() for p in platforms.split(',')] if platforms else None
-
             system.research_only(platforms=platforms, limit=5)
 
         elif choice == '3':
@@ -335,16 +421,18 @@ def main():
                 auto = input("Auto-publish? (y/n): ").strip().lower() != 'n'
                 system.generate_single(topic, auto_publish=auto)
 
+        elif choice == '4':
+            system.show_database_stats()
+
         else:
             show_help()
 
     else:
         # Command line mode
         if args[0] == '--auto':
-            # Auto mode
             auto = '--no-publish' not in args
-
             platforms = None
+
             for i, arg in enumerate(args):
                 if arg == '--platforms' and i + 1 < len(args):
                     platforms = args[i + 1].split(',')
@@ -352,7 +440,6 @@ def main():
             system.auto_mode(platforms=platforms, limit=5, auto_publish=auto)
 
         elif args[0] == '--research':
-            # Research only
             platforms = None
             for i, arg in enumerate(args):
                 if arg == '--platforms' and i + 1 < len(args):
@@ -361,14 +448,15 @@ def main():
             system.research_only(platforms=platforms, limit=5)
 
         elif args[0] == '--topic':
-            # Single topic
             if len(args) > 1:
                 topic = args[1]
                 auto = '--no-publish' not in args
                 system.generate_single(topic, auto_publish=auto)
             else:
                 print("Error: --topic requires a topic name")
-                print("Example: python main.py --topic 'Windows 11 Update'")
+
+        elif args[0] == '--status':
+            system.show_database_stats()
 
         elif args[0] == '--help':
             show_help()
@@ -386,42 +474,27 @@ USAGE:
   python main.py [OPTIONS]
 
 OPTIONS:
-  --auto               Run fully automated: research + generate + publish
-  --research           Research only (show topics, don't generate)
-  --topic <name>       Generate single article for topic
-  --platforms <list>   Comma-separated list of platforms
-                       Options: windows, android, macos, ios, linux, chrome, firefox, office
+  --auto               Auto mode: research + generate + publish
+  --research           Research only (show topics, mark posted ones)
+  --topic <name>       Generate single article
+  --status             Show database statistics
+  --platforms <list>  Comma-separated: windows,android,macos,ios,linux
   --no-publish         Save locally only (don't publish to WordPress)
-  --help               Show this help message
+  --help               Show this help
 
-EXAMPLES:
-  # Fully automated (research + publish)
-  python main.py --auto
-
-  # Research only
-  python main.py --research
-
-  # Research Windows + Android only
-  python main.py --research --platforms windows,android
-
-  # Generate specific topic
-  python main.py --topic "Windows 11 May 2026 Update"
-
-  # Generate and save locally (no publish)
-  python main.py --topic "Android Security Update" --no-publish
-
-MODES:
-  Auto Mode:     AI researches updates, generates articles, auto-publishes
-  Research Mode: AI researches, shows topics, you choose what to generate
-  Topic Mode:    You provide topic, AI generates, you choose to publish
+FEATURES:
+  - Database tracking prevents duplicate posts
+  - SEO-optimized formatting with FAQ accordion
+  - H1/H2/H3 heading hierarchy
+  - Auto WordPress publishing
 
 FILES:
-  articles/     Local markdown backups
-  logs/         Execution logs
+  posts.db           Post database (SQLite)
+  articles/          Local markdown backups
+  logs/              Execution logs
 
-CONFIG:
-  Edit config.json to change default settings
-  Edit .env to set API keys
+DATABASE:
+  python main.py --status  # Show stats
 """)
 
 
