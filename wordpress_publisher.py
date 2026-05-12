@@ -266,36 +266,61 @@ class WordPressPublisher:
         return '\n\n'.join(result)
 
     def _add_seo_images(self, content: str, article_data: dict) -> str:
-        """Add SEO-optimized image placeholders"""
+        """Add SEO-optimized image placeholders in random positions"""
+
+        import re
+        import random
 
         images = article_data.get('images', [])
+        if not images:
+            return content
+
         primary_keyword = article_data.get('primary_keyword', '')
         topic = article_data.get('title', '')
 
-        # Image insertion points
+        # Get all H2 positions in content
+        h2_positions = [m.start() for m in re.finditer(r'<h2>', content)]
+
+        if not h2_positions:
+            return content
+
+        # Featured image at the top (before first H2)
         if len(images) >= 1:
-            # Featured image placeholder (after first H2)
             featured = images[0]
-            featured_html = f"""
+            featured_html = f'''
 <div class="featured-image">
     <img src="{featured.get('url', '')}" alt="{featured.get('alt_text', primary_keyword)}" loading="lazy" />
-</div>"""
+</div>'''
+            # Insert at the beginning, right after H1
+            h1_end = content.find('</h1>')
+            if h1_end > 0:
+                content = content[:h1_end + 5] + '\n' + featured_html + content[h1_end + 5:]
 
-            # Insert after first H2
-            if '<h2>' in content:
-                content = content.replace('<h2>', f'{featured_html}\n\n<h2>', 1)
+        # Place remaining images randomly after different H2 sections
+        if len(images) > 1:
+            # Shuffle images for random placement
+            remaining_images = images[1:]
+            random.shuffle(remaining_images)
 
-        if len(images) >= 2:
-            # Feature images after H2 sections
-            for i, img in enumerate(images[1:4], 1):
-                img_html = f"""
+            # Find all H2 sections (we'll place one image after each)
+            h2_sections = re.finditer(r'<h2>.*?</h2>', content, re.DOTALL)
+
+            h2_positions_updated = [m.start() for m in re.finditer(r'<h2>', content)]
+
+            for idx, img in enumerate(remaining_images[:3]):  # Max 3 feature images
+                img_html = f'''
 <figure class="content-image">
-    <img src="{img.get('url', '')}" alt="{img.get('alt_text', f'{topic} - feature {i}')}" loading="lazy" />
-    <figcaption>{img.get('caption', f'{topic} - Feature {i}')}</figcaption>
-</figure>"""
+    <img src="{img.get('url', '')}" alt="{img.get('alt_text', topic)}" loading="lazy" />
+</figure>'''
 
-                # Insert after each remaining H2
-                content = content.replace('</h2>', f'</h2>\n{img_html}', 1)
+                # Find a position after an H2 that's not too close to another image
+                if h2_positions_updated and idx < len(h2_positions_updated):
+                    h2_pos = h2_positions_updated[idx]
+                    # Find the end of this H2 section
+                    section_end = content.find('</h2>', h2_pos)
+                    if section_end > 0:
+                        # Insert after the H2 content
+                        content = content[:section_end + 5] + '\n' + img_html + content[section_end + 5:]
 
         return content
 

@@ -21,11 +21,11 @@ class HiggsfieldImageGenerator:
 
         # Image types for blog posts (3-5 per article)
         self.image_types = [
-            {"name": "featured", "prompt_suffix": "featured image for tech blog article, header image, 16:9 aspect ratio, pure visual only, no text, no UI elements, no interface, no selection highlight, clean professional design"},
-            {"name": "intro", "prompt_suffix": "introduction illustration for tech article, overview visual, pure visual only, no text, no UI elements, no interface, no selection highlight, clean modern style"},
-            {"name": "feature_1", "prompt_suffix": "feature highlight illustration, showing new functionality, pure visual only, no text, no UI elements, no interface, no selection highlight, tech illustration"},
-            {"name": "feature_2", "prompt_suffix": "technical illustration of software features, detailed view, pure visual only, no text, no UI elements, no interface, no selection highlight, professional"},
-            {"name": "conclusion", "prompt_suffix": "conclusion summary visual, wrap-up illustration, pure visual only, no text, no UI elements, no interface, no selection highlight, final thoughts"},
+            {"name": "featured", "prompt_suffix": "professional photography, high-quality stock photo, editorial style, 16:9 aspect ratio, natural lighting, real device mockup if relevant"},
+            {"name": "intro", "prompt_suffix": "professional stock photo, real场景, natural lighting, editorial photography, modern tech context"},
+            {"name": "feature_1", "prompt_suffix": "realistic screenshot or actual device photo, authentic interface, practical demonstration, real software UI"},
+            {"name": "feature_2", "prompt_suffix": "actual product photography, real device or UI, authentic representation, professional quality"},
+            {"name": "conclusion", "prompt_suffix": "professional stock photo, summary visual, real场景, clean modern aesthetic"},
         ]
 
         # Platform styles
