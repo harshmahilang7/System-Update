@@ -1,0 +1,11 @@
+{
+  "wordpress": {
+    "url": "https://systemupdate.in",
+    "username": "YOUR_USERNAME",
+    "application_password": "YOUR_APP_PASSWORD"
+  },
+  "default_author": "Harsh Mahilang",
+  "default_category": "Windows Updates",
+  "target_word_count": 1400,
+  "output_dir": "articles"
+}
