@@ -375,3 +375,7 @@ def test_image_generator():
 
 if __name__ == "__main__":
     test_image_generator()
+
+
+# Alias for backwards compatibility
+ImageGenerator = SEImageGenerator

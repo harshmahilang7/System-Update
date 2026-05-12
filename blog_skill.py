@@ -45,7 +45,7 @@ def run_blog_command(args):
                 platforms = args[i + 1].split(',')
 
         print("\n" + "=" * 60)
-        print("  AUTO MODE: Research → Article → Image → Publish")
+        print("  AUTO MODE: Research -> Article -> Image -> Publish")
         print("  [Database] [SEO] [Higherfield Images]")
         print("=" * 60)
 

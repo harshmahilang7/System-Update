@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 System Update India - Fully Automated Blogging System
-AI Research → AI Article → Auto Publish with Database
+AI Research -> AI Article -> Auto Publish with Database
 """
 
 import json
@@ -21,7 +21,7 @@ from ai_article_generator import AIArticleGenerator
 from wordpress_publisher import WordPressPublisher
 from seo_audit import SEOAuditor
 from post_database import PostDatabase
-from image_generator import ImageGenerator, HigherfieldImageGenerator
+from higgsfield_connector import HiggsfieldImageGenerator
 
 
 class AutoBlogSystem:
@@ -37,8 +37,7 @@ class AutoBlogSystem:
         self.publisher = WordPressPublisher(self.config['wordpress'])
         self.auditor = SEOAuditor()
         self.database = PostDatabase()
-        self.image_gen = ImageGenerator()
-        self.higherfield = HigherfieldImageGenerator()
+        self.image_gen = HiggsfieldImageGenerator()
 
         self.log_file = Path("logs/blog_automation.log")
         self.log_file.parent.mkdir(exist_ok=True)
@@ -55,7 +54,7 @@ class AutoBlogSystem:
 
     def auto_mode(self, platforms: list = None, limit: int = 5, auto_publish: bool = True):
         """
-        Fully automated mode: research → generate → publish
+        Fully automated mode: research -> generate -> publish
         Checks database for unique topics to avoid duplicates
         """
         self.log("=" * 50)
@@ -215,7 +214,7 @@ class AutoBlogSystem:
             "word_count": article_data['word_count'],
             "seo_score": audit_result['overall'],
             "filepath": str(filepath),
-            "image_path": image_result.get('image_path') if image_result else None,
+            "images": len(images) if 'images' in dir() else 0,
             "url": None,
             "status": "draft"
         }
