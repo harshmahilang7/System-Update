@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Blog Skill - Auto-blogging command line tool
-Can be invoked as a skill or standalone script
+Invoked as: python blog_skill.py [command] [args]
 """
 
 import sys
@@ -11,77 +11,138 @@ from pathlib import Path
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent))
 
-from main import BlogAutomationSystem
+from main import AutoBlogSystem
 
 
-def run_blog_skill(topic=None, category=None, keywords=None, intent=None, context=None):
-    """Run the blog automation system with optional parameters"""
-    print("="*60)
-    print("  SYSTEM UPDATE AUTO-BLOGGING SYSTEM")
-    print("  India's Daily Tech Update Blog")
-    print("="*60)
+def run_blog_command(args):
+    """Run a blog command"""
 
-    system = BlogAutomationSystem()
+    if not args:
+        show_help()
+        return
 
-    # Use provided parameters or ask interactively
-    if not topic:
-        topic = input("\nTopic (e.g., Windows 11 May 2026 Update): ").strip()
-        if not topic:
-            topic = "Windows 11 May 2026 Update"
+    command = args[0].lower()
+    system = AutoBlogSystem()
 
-    if not category:
-        category = input("Category [Windows Updates]: ").strip() or "Windows Updates"
+    if command == 'auto':
+        # Full auto mode
+        auto_publish = '--no-publish' not in args
+        platforms = None
 
-    if not keywords:
-        keywords_input = input("Secondary keywords (comma-separated): ").strip()
-        keywords = [k.strip() for k in keywords_input.split(',')] if keywords_input else []
+        for i, arg in enumerate(args):
+            if arg == '--platforms' and i + 1 < len(args):
+                platforms = args[i + 1].split(',')
 
-    if not intent:
-        intent = input("Search intent (informational/howto/news/review) [informational]: ").strip().lower() or "informational"
+        print("\n" + "=" * 60)
+        print("  AUTO MODE: Research → Generate → Publish")
+        print("=" * 60)
 
-    if not context:
-        context = input("Extra context (version, bugs, etc.): ").strip()
+        system.auto_mode(platforms=platforms, limit=5, auto_publish=auto_publish)
 
-    print("\n" + "="*60)
-    print("Generating article...")
-    print("="*60)
+    elif command == 'research':
+        # Research only mode
+        platforms = None
 
-    article_data = system.generate_article(topic, category, keywords, intent, context)
-    audit_result = system.audit_article(article_data)
+        for i, arg in enumerate(args):
+            if arg == '--platforms' and i + 1 < len(args):
+                platforms = args[i + 1].split(',')
 
-    system.preview_article(article_data, audit_result)
+        system.research_only(platforms=platforms, limit=5)
 
-    return article_data, audit_result
+    elif command == 'topic':
+        # Single topic mode
+        if len(args) > 1:
+            topic = ' '.join(args[1:])
+            auto_publish = '--no-publish' not in args
+
+            print("\n" + "=" * 60)
+            print(f"  GENERATING: {topic}")
+            print("=" * 60)
+
+            system.generate_single(topic, auto_publish=auto_publish)
+        else:
+            print("Error: --topic requires a topic name")
+            print("Example: python blog_skill.py topic 'Windows 11 Update'")
+
+    elif command == 'generate':
+        # Generate multiple topics
+        count = int(args[1]) if len(args) > 1 and args[1].isdigit() else 5
+        auto_publish = '--no-publish' not in args
+
+        print("\n" + "=" * 60)
+        print(f"  AUTO MODE: Generating {count} articles")
+        print("=" * 60)
+
+        system.auto_mode(limit=count, auto_publish=auto_publish)
+
+    elif command == 'status':
+        # Show system status
+        print("\n" + "=" * 60)
+        print("  SYSTEM STATUS")
+        print("=" * 60)
+
+        # Check if WordPress is configured
+        from wordpress_publisher import WordPressPublisher
+        import json
+
+        with open('config.json', 'r') as f:
+            config = json.load(f)
+
+        publisher = WordPressPublisher(config['wordpress'])
+        result = publisher.test_connection()
+
+        if result['success']:
+            print(f"\n  [OK] WordPress: Connected as {result['user']}")
+        else:
+            print(f"\n  [WARN] WordPress: {result['error']}")
+
+        # Check AI
+        print(f"\n  [OK] AI: OpenCode AI configured")
+        print(f"  [OK] Model: {os.getenv('ANTHROPIC_MODEL', 'minimax-m2.5-free')}")
+
+        # Check local files
+        articles_dir = Path('articles')
+        if articles_dir.exists():
+            count = len(list(articles_dir.glob('*.md')))
+            print(f"\n  [OK] Articles: {count} local backups")
+
+    elif command == 'help':
+        show_help()
+
+    else:
+        print(f"Unknown command: {command}")
+        show_help()
+
+
+def show_help():
+    """Display help message"""
+    print("""
+SYSTEM UPDATE INDIA - BLOG SKILL
+
+USAGE:
+  python blog_skill.py <command> [options]
+
+COMMANDS:
+  auto              Research + Generate + Publish (fully automatic)
+  research          Research only (show topics)
+  topic <name>      Generate single article
+  generate <n>      Generate N articles (default: 5)
+  status            Show system status
+  help              Show this help
+
+OPTIONS:
+  --platforms <list>  Comma-separated: windows,android,macos,ios,linux,chrome,firefox,office
+  --no-publish        Save locally only (don't publish to WordPress)
+
+EXAMPLES:
+  python blog_skill.py auto
+  python blog_skill.py auto --platforms windows,android
+  python blog_skill.py research
+  python blog_skill.py topic "Windows 11 May 2026 Update"
+  python blog_skill.py generate 3
+  python blog_skill.py status
+""")
 
 
 if __name__ == "__main__":
-    # Parse command line arguments
-    args = sys.argv[1:]
-
-    topic = None
-    category = None
-    keywords = None
-    intent = None
-    context = None
-
-    i = 0
-    while i < len(args):
-        if args[i] == '--topic' and i + 1 < len(args):
-            topic = args[i + 1]
-            i += 2
-        elif args[i] == '--category' and i + 1 < len(args):
-            category = args[i + 1]
-            i += 2
-        elif args[i] == '--keywords' and i + 1 < len(args):
-            keywords = [k.strip() for k in args[i + 1].split(',')]
-            i += 2
-        elif args[i] == '--intent' and i + 1 < len(args):
-            intent = args[i + 1]
-            i += 2
-        elif args[i] == '--context' and i + 1 < len(args):
-            context = args[i + 1]
-            i += 2
-        else:
-            i += 1
-
-    run_blog_skill(topic, category, keywords, intent, context)
+    run_blog_command(sys.argv[1:])

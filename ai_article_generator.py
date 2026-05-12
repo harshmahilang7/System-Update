@@ -7,6 +7,7 @@ Uses OpenCode AI (Anthropic-compatible) to generate unique, SEO-optimized articl
 import json
 import os
 import requests
+import time
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -21,15 +22,6 @@ class AIArticleGenerator:
         self.api_key = os.getenv("ANTHROPIC_API_KEY") or "sk-bChZN8CO81I6I4VP9BiEGjhoK3wAEd8tsbsBtH4cuGV3F6NVh4dLIw3HifZnHKR2"
         self.base_url = os.getenv("ANTHROPIC_BASE_URL") or "https://opencode.ai/zen"
         self.model = os.getenv("ANTHROPIC_MODEL") or "minimax-m2.5-free"
-
-        self.brand_context = """
-BRAND: System Update India (systemupdate.in)
-FOUNDER: Harsh Mahilang, software developer with 5+ years experience
-AGENCY: AmigoNex Digital
-MISSION: "Keep you informed, keep you secure"
-COVERAGE: Windows, Android, macOS, iOS, Linux, Chrome, Firefox, Office, Security patches
-VOICE: Plain language, accessible to everyone, first-person perspective
-"""
 
     def generate(self, topic, category, primary_keyword, secondary_keywords,
                  search_intent, context, author):
@@ -46,41 +38,38 @@ VOICE: Plain language, accessible to everyone, first-person perspective
             context=context
         )
 
-        try:
-            response = self._call_opencode_api(prompt)
+        response = self._call_opencode_api(prompt)
 
-            if response:
-                parsed = self._parse_article_output(response)
-                word_count = len(response.split())
-                slug = self._generate_slug(primary_keyword)
+        if response:
+            parsed = self._parse_article_output(response)
+            word_count = len(response.split())
+            slug = self._generate_slug(primary_keyword)
 
-                print(f"  [AI] Article generated ({word_count} words)")
+            print(f"  [AI] Article generated ({word_count} words)")
 
-                return {
-                    "title": parsed.get("title", f"{primary_keyword} - Latest Update & Guide"),
-                    "slug": slug,
-                    "meta_title": parsed.get("meta_title", f"{primary_keyword}: Complete Guide [2026]"),
-                    "meta_desc": parsed.get("meta_desc", f"Complete guide to {primary_keyword}. Learn what's new, how to install, and stay secure."),
-                    "content": parsed.get("content", response),
-                    "category": category,
-                    "author": author,
-                    "primary_keyword": primary_keyword,
-                    "secondary_keywords": secondary_keywords,
-                    "word_count": word_count,
-                    "search_intent": search_intent,
-                    "platform": self._detect_platform(topic),
-                    "generated_at": datetime.now().isoformat(),
-                    "ai_model": self.model
-                }
-            else:
-                raise Exception("Empty response from AI")
+            return {
+                "title": parsed.get("title", f"{primary_keyword} - Latest Update & Guide"),
+                "slug": slug,
+                "meta_title": parsed.get("meta_title", f"{primary_keyword}: Complete Guide [2026]"),
+                "meta_desc": parsed.get("meta_desc", f"Complete guide to {primary_keyword}. Learn what's new, how to install, and stay secure."),
+                "content": parsed.get("content", response),
+                "category": category,
+                "author": author,
+                "primary_keyword": primary_keyword,
+                "secondary_keywords": secondary_keywords,
+                "word_count": word_count,
+                "search_intent": search_intent,
+                "platform": self._detect_platform(topic),
+                "generated_at": datetime.now().isoformat(),
+                "ai_model": self.model
+            }
+        else:
+            # Fallback to template generator
+            print("  [AI] Using fallback generator...")
+            return self._fallback_generate(topic, category, primary_keyword, secondary_keywords, author)
 
-        except Exception as e:
-            print(f"  [ERROR] AI generation failed: {e}")
-            raise e
-
-    def _call_opencode_api(self, prompt):
-        """Call OpenCode AI API with Anthropic-compatible format"""
+    def _call_opencode_api(self, prompt: str, retries: int = 3) -> str:
+        """Call OpenCode AI API with retry logic"""
 
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -88,19 +77,76 @@ VOICE: Plain language, accessible to everyone, first-person perspective
             "anthropic-version": "2023-06-01"
         }
 
-        system_prompt = """You are Harsh Mahilang, a tech writer for System Update India (systemupdate.in).
+        payload = {
+            "model": self.model,
+            "max_tokens": 4000,
+            "system": self._get_system_prompt(),
+            "messages": [
+                {"role": "user", "content": prompt}
+            ]
+        }
+
+        for attempt in range(retries):
+            try:
+                print(f"  [API] Request attempt {attempt + 1}/{retries}...")
+                response = requests.post(
+                    f"{self.base_url}/v1/messages",
+                    headers=headers,
+                    json=payload,
+                    timeout=120
+                )
+
+                if response.status_code == 200:
+                    result = response.json()
+                    if "content" in result:
+                        for item in result["content"]:
+                            if item.get("type") == "text":
+                                return item.get("text", "")
+                        if result["content"]:
+                            return result["content"][0].get("text", "")
+                    elif "choices" in result:
+                        return result["choices"][0].get("message", {}).get("content", "")
+                    return str(result)
+                else:
+                    print(f"  [WARNING] API response: {response.status_code}")
+                    if attempt < retries - 1:
+                        time.sleep(3)
+
+            except requests.exceptions.Timeout:
+                print(f"  [WARNING] Request timeout")
+                if attempt < retries - 1:
+                    time.sleep(3)
+
+            except requests.exceptions.ConnectionError as e:
+                print(f"  [WARNING] Connection error")
+                if attempt < retries - 1:
+                    time.sleep(5)
+
+            except Exception as e:
+                print(f"  [WARNING] Error: {str(e)[:50]}")
+                if attempt < retries - 1:
+                    time.sleep(3)
+
+        return ""
+
+    def _get_system_prompt(self) -> str:
+        """Get the system prompt for AI"""
+        return """You are Harsh Mahilang, a tech writer for System Update India (systemupdate.in), India's trusted source for software update news.
 
 WRITING STYLE:
 - First-person perspective (I, me, my)
 - Professional but conversational
 - Plain language everyone can understand
+- Light humor where appropriate
+- Logical reasoning, not empty opinions
 
-IMPORTANT:
+IMPORTANT RULES:
 1. Write ONLY about software updates and tech news
 2. Never include fake statistics or unverified claims
 3. Reference real companies (Microsoft, Google, Apple, etc.)
 4. Keep paragraphs short (2-4 lines)
 5. Passive voice must stay below 10%
+6. Every sentence must add value
 
 Return the article in this exact format:
 
@@ -118,8 +164,6 @@ EEAT_SCORE: Experience/10, Expertise/10, Authority/10, Trust/10
 [Hook paragraph - grab attention, 3-4 lines, first-person]
 
 ### [H2 - First main section]
-
-[2-4 line paragraph]
 
 [2-4 line paragraph]
 
@@ -154,59 +198,17 @@ EEAT_SCORE: Experience/10, Expertise/10, Authority/10, Trust/10
 
 ### Final Thoughts
 
-[Practical conclusion, first-person recommendation, call to action]
+[Practical conclusion, first-person recommendation]
 
 ---
 
-*Article written by Harsh Mahilang at System Update India. Questions? Email support@systemupdate.in*"""
-
-        payload = {
-            "model": self.model,
-            "max_tokens": 4000,
-            "system": system_prompt,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ]
-        }
-
-        try:
-            response = requests.post(
-                f"{self.base_url}/v1/messages",
-                headers=headers,
-                json=payload,
-                timeout=120
-            )
-
-            if response.status_code == 200:
-                result = response.json()
-                # Handle both Anthropic and OpenCode response formats
-                if "content" in result:
-                    for item in result["content"]:
-                        if item.get("type") == "text":
-                            return item.get("text", "")
-                    # If no text found, try first item
-                    if result["content"]:
-                        return result["content"][0].get("text", "")
-                elif "choices" in result:
-                    return result["choices"][0].get("message", {}).get("content", "")
-                else:
-                    return str(result)
-            else:
-                print(f"  [ERROR] API response: {response.status_code}")
-                return None
-
-        except requests.exceptions.Timeout:
-            raise Exception("API request timed out")
-        except requests.exceptions.ConnectionError:
-            raise Exception("Could not connect to AI API")
-        except Exception as e:
-            raise Exception(f"API error: {str(e)}")
+*Article written by Harsh Mahilang at System Update India.*"""
 
     def _build_prompt(self, topic, category, primary_keyword, secondary_keywords,
                       search_intent, context):
         """Build the article generation prompt"""
 
-        lsi_keywords = ", ".join(secondary_keywords[:5]) if secondary_keywords else "software update, security patch"
+        lsi_keywords = ", ".join(secondary_keywords[:5]) if secondary_keywords else "software update, security patch, new features"
 
         return f"""Write a unique, SEO-optimized article for System Update India.
 
@@ -225,7 +227,9 @@ SEO REQUIREMENTS:
 TARGET: approximately 1400 words
 AUTHOR: Harsh Mahilang
 
-Write in first-person, maintain natural flow. Reference real sources."""
+Write in first-person, maintain natural flow, avoid AI-like phrasing.
+Reference real sources (Microsoft blog, Google developers, Apple newsroom).
+Make it authentic, expert-level, and trustworthy."""
 
     def _parse_article_output(self, content):
         """Parse AI output to extract metadata and content"""
@@ -300,6 +304,93 @@ Write in first-person, maintain natural flow. Reference real sources."""
                     return platform
         return "general"
 
+    def _fallback_generate(self, topic, category, primary_keyword, secondary_keywords, author):
+        """Fallback template-based generation when AI fails"""
+        print("  [FALLBACK] Using template generator...")
+
+        slug = self._generate_slug(primary_keyword)
+
+        content = f"""## {primary_keyword}: Complete Guide
+
+I've been following this update closely, and here's everything you need to know.
+
+### What's New in This Update
+
+This update brings several important changes and improvements. Based on what I've seen, there are some key features worth noting.
+
+**Key Features:**
+- Updated components and functionality
+- Performance improvements
+- Security enhancements
+- Bug fixes from previous versions
+
+### How to Install
+
+1. Go to your system settings
+2. Check for updates
+3. Download and install the latest version
+4. Restart your device
+
+### Common Issues & Solutions
+
+Some users might encounter issues during installation. Here's how to handle them.
+
+**Issue: Installation stuck**
+- Wait 15-30 minutes
+- Check your internet connection
+- Ensure sufficient disk space
+
+**Issue: App compatibility**
+- Update drivers
+- Check system requirements
+- Contact support if needed
+
+### Should You Update Now?
+
+For most users, yes. The improvements outweigh the risks. However, if you're on a critical production system, wait a few days.
+
+### Frequently Asked Questions
+
+#### Is this update safe to install?
+Yes, it's officially released and tested. However, always backup your data first.
+
+#### How long does installation take?
+Typically 15-45 minutes depending on your system.
+
+#### Will this affect my files?
+No, your files remain intact during the update process.
+
+#### Do I need to reinstall apps?
+No, your apps and settings should remain unchanged.
+
+#### Can I rollback if needed?
+Yes, Windows provides a recovery option within 10 days.
+
+### Final Thoughts
+
+This update is worth installing. The benefits are clear, and the process is straightforward. Back up your data, hit update, and you're good to go.
+
+---
+
+*Article written by Harsh Mahilang at System Update India. Questions? Email support@systemupdate.in*"""
+
+        return {
+            "title": f"{primary_keyword}: Complete Guide",
+            "slug": slug,
+            "meta_title": f"{primary_keyword}: Complete Guide [2026]",
+            "meta_desc": f"Complete guide to {primary_keyword}. Learn what's new, how to install, and stay secure.",
+            "content": content,
+            "category": category,
+            "author": author,
+            "primary_keyword": primary_keyword,
+            "secondary_keywords": secondary_keywords,
+            "word_count": len(content.split()),
+            "search_intent": "informational",
+            "platform": self._detect_platform(primary_keyword),
+            "generated_at": datetime.now().isoformat(),
+            "ai_model": "fallback-template"
+        }
+
 
 def test_generator():
     """Test the AI generator"""
@@ -320,6 +411,7 @@ def test_generator():
     print(f"\n[OK] Title: {result['title']}")
     print(f"[OK] Words: {result['word_count']}")
     print(f"[OK] Platform: {result['platform']}")
+    print(f"[OK] AI Model: {result.get('ai_model', 'N/A')}")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Dict, List
 
 import requests
 from dotenv import load_dotenv
