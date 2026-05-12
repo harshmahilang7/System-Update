@@ -39,6 +39,118 @@ class WordPressPublisher:
             "Accept": "application/json"
         }
 
+    def _get_headers_multipart(self):
+        """Get HTTP headers for multipart upload"""
+        return {
+            "Authorization": self._get_auth_header(),
+            "Accept": "application/json"
+        }
+
+    def upload_media(self, file_path: str, title: str = "", alt_text: str = "") -> Optional[Dict]:
+        """Upload image to WordPress media library"""
+        try:
+            import os
+
+            if not os.path.exists(file_path):
+                print(f"  [WP] File not found: {file_path}")
+                return None
+
+            # Read file
+            with open(file_path, 'rb') as f:
+                file_data = f.read()
+
+            file_name = os.path.basename(file_path)
+            mime_type = self._get_mime_type(file_path)
+
+            # Prepare multipart form data
+            files = {
+                'file': (file_name, file_data, mime_type),
+            }
+
+            data = {
+                'title': title or file_name,
+                'alt_text': alt_text,
+                'caption': '',
+                'description': '',
+            }
+
+            # Upload to WordPress
+            response = requests.post(
+                f"{self.api_url}/media",
+                headers=self._get_headers_multipart(),
+                files=files,
+                data=data,
+                timeout=60
+            )
+
+            if response.status_code in [200, 201]:
+                result = response.json()
+                print(f"  [WP] Uploaded: {result.get('source_url', '')[:50]}...")
+                return {
+                    "id": result.get('id'),
+                    "url": result.get('source_url'),
+                    "alt": result.get('alt_text', ''),
+                    "title": result.get('title', {}).get('rendered', ''),
+                }
+            else:
+                print(f"  [WP] Upload error: {response.status_code} - {response.text[:100]}")
+                return None
+
+        except Exception as e:
+            print(f"  [WP] Media upload error: {str(e)[:50]}")
+            return None
+
+    def _get_mime_type(self, file_path: str) -> str:
+        """Get MIME type from file extension"""
+        import os
+        ext = os.path.splitext(file_path)[1].lower()
+
+        mime_types = {
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.png': 'image/png',
+            '.gif': 'image/gif',
+            '.webp': 'image/webp',
+        }
+
+        return mime_types.get(ext, 'application/octet-stream')
+
+    def upload_article_images(self, article_data: dict) -> dict:
+        """Upload all article images to WordPress and update article_data"""
+        images = article_data.get('images', [])
+        if not images:
+            return article_data
+
+        print(f"  [WP] Uploading {len(images)} images to WordPress...")
+
+        uploaded_images = []
+
+        for i, img in enumerate(images):
+            # Get file path from img dict
+            file_path = img.get('path', '')
+            if not file_path or not os.path.exists(file_path):
+                print(f"  [WP] Skipping image {i+1}: file not found")
+                continue
+
+            # Upload to WordPress
+            title = img.get('alt_text', f'Image {i+1}')
+            alt_text = img.get('alt_text', title)
+
+            result = self.upload_media(file_path, title=title, alt_text=alt_text)
+
+            if result:
+                img['url'] = result['url']
+                img['wordpress_id'] = result['id']
+                uploaded_images.append(img)
+                print(f"  [WP] [{i+1}/{len(images)}] {result['url'][:60]}...")
+            else:
+                print(f"  [WP] Failed to upload image {i+1}")
+
+        # Update article_data with uploaded images
+        article_data['images'] = uploaded_images
+
+        return article_data
+
     def test_connection(self):
         """Test WordPress connection"""
         try:
@@ -674,6 +786,10 @@ document.querySelectorAll('.faq-question').forEach(item => {
 
     def publish(self, article_data: dict) -> dict:
         """Publish article with complete SEO"""
+
+        # First upload all images to WordPress
+        print("  [WP] Uploading images to WordPress media library...")
+        article_data = self.upload_article_images(article_data)
 
         # Format content with SEO structure
         formatted_content = self.format_content(article_data)
