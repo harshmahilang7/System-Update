@@ -21,11 +21,11 @@ class HiggsfieldImageGenerator:
 
         # Image types for blog posts (3-5 per article)
         self.image_types = [
-            {"name": "featured", "prompt_suffix": "featured image for tech blog, header image, 16:9 aspect ratio, professional design"},
-            {"name": "intro", "prompt_suffix": "introduction illustration for tech article, overview visual, clean modern style"},
-            {"name": "feature_1", "prompt_suffix": "feature highlight screenshot style, showing new functionality, tech illustration"},
-            {"name": "feature_2", "prompt_suffix": "technical illustration of software features, detailed view, professional"},
-            {"name": "conclusion", "prompt_suffix": "conclusion summary visual, wrap-up illustration, final thoughts"},
+            {"name": "featured", "prompt_suffix": "featured image for tech blog article, header image, 16:9 aspect ratio, pure visual only, no text, no UI elements, no interface, no selection highlight, clean professional design"},
+            {"name": "intro", "prompt_suffix": "introduction illustration for tech article, overview visual, pure visual only, no text, no UI elements, no interface, no selection highlight, clean modern style"},
+            {"name": "feature_1", "prompt_suffix": "feature highlight illustration, showing new functionality, pure visual only, no text, no UI elements, no interface, no selection highlight, tech illustration"},
+            {"name": "feature_2", "prompt_suffix": "technical illustration of software features, detailed view, pure visual only, no text, no UI elements, no interface, no selection highlight, professional"},
+            {"name": "conclusion", "prompt_suffix": "conclusion summary visual, wrap-up illustration, pure visual only, no text, no UI elements, no interface, no selection highlight, final thoughts"},
         ]
 
         # Platform styles
@@ -155,8 +155,15 @@ class HiggsfieldImageGenerator:
         style = self.platform_styles.get(platform, self.platform_styles["windows"])
 
         for i, img_type in enumerate(self.image_types[:count]):
-            # Build prompt
-            prompt = f"{topic} - {img_type['prompt_suffix']}. Style: {style}. High quality, professional, 4K resolution, no text overlay."
+            # Build prompt - explicitly exclude text, UI elements, selection highlights
+            # Use clean artwork focus - no screenshots
+            prompt = f"""Minimalist abstract tech artwork for: {topic}.
+Pure decorative illustration, clean vector art style, no realistic UI.
+Style: {style}.
+Color palette: modern tech colors, gradient background.
+NO: text, words, screenshots, UI elements, interfaces, buttons, checkboxes, menus, cursors, selections, highlighted items, small icons, toolbars.
+YES: abstract shapes, geometric patterns, gradient flows, artistic compositions, large visual elements.
+Format: clean illustration, 4K quality, no photography."""
 
             # Output path
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -174,7 +181,7 @@ class HiggsfieldImageGenerator:
                     "path": result,
                     "filename": filename,
                     "type": img_type["name"],
-                    "alt_text": f"{topic} - {img_type['name']}",
+                    "alt_text": f"{topic}",
                     "prompt": prompt
                 })
 
