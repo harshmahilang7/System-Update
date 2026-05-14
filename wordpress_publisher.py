@@ -217,6 +217,10 @@ class WordPressPublisher:
 
         content = article_data.get('content', '')
 
+        # Handle None or empty content
+        if not content:
+            return "<p>Content unavailable.</p>"
+
         # Format headings
         formatted = self._format_headings(content)
 
@@ -235,26 +239,24 @@ class WordPressPublisher:
         return formatted
 
     def _format_headings(self, content: str) -> str:
-        """Ensure proper heading hierarchy (H1, H2, H3 only)"""
+        """Ensure proper heading hierarchy - content starts with H2, not H1"""
 
         lines = content.split('\n')
         result = []
-        h1_count = 0
 
         for line in lines:
             stripped = line.strip()
 
-            # H1 - Only first occurrence (article title)
-            if stripped.startswith('## ') and h1_count == 0:
-                result.append(f"<h1>{stripped[3:]}</h1>")
-                h1_count += 1
-            # H2 - Main sections
+            # H1 (##) -> H2 in content (since WordPress title is H1)
+            if stripped.startswith('## '):
+                result.append(f"<h2>{stripped[3:]}</h2>")
+            # H2 (###) -> H3 in content
             elif stripped.startswith('### '):
-                result.append(f"<h2>{stripped[4:]}</h2>")
-            # H3 - Sub-sections
+                result.append(f"<h3>{stripped[4:]}</h3>")
+            # H3 (####) -> H4 in content
             elif stripped.startswith('#### '):
-                result.append(f"<h3>{stripped[5:]}</h3>")
-            # H4 - Convert to bold (not valid in SEO)
+                result.append(f"<h4>{stripped[5:]}</h4>")
+            # H4+ - Convert to bold (not valid in SEO)
             elif stripped.startswith('##### '):
                 result.append(f"<strong>{stripped[6:]}</strong>")
             # Regular content
@@ -296,31 +298,38 @@ class WordPressPublisher:
             if h1_end > 0:
                 content = content[:h1_end + 5] + '\n' + featured_html + content[h1_end + 5:]
 
-        # Place remaining images randomly after different H2 sections
+        # Place remaining images AFTER paragraphs (not inside)
         if len(images) > 1:
-            # Shuffle images for random placement
             remaining_images = images[1:]
             random.shuffle(remaining_images)
 
-            # Find all H2 sections (we'll place one image after each)
-            h2_sections = re.finditer(r'<h2>.*?</h2>', content, re.DOTALL)
+            # Find positions AFTER </p> (between paragraphs)
+            # Look for </p> followed by newline or space
+            placement_positions = []
 
-            h2_positions_updated = [m.start() for m in re.finditer(r'<h2>', content)]
+            # After H2 headings
+            for match in re.finditer(r'</h2>\s*', content):
+                placement_positions.append(match.end())
 
-            for idx, img in enumerate(remaining_images[:3]):  # Max 3 feature images
+            # After paragraphs (position right after </p>)
+            for match in re.finditer(r'</p>', content):
+                placement_positions.append(match.end())
+
+            # Shuffle positions for randomness
+            random.shuffle(placement_positions)
+
+            # Place each image at a unique position after paragraphs
+            for idx, img in enumerate(remaining_images):
                 img_html = f'''
 <figure class="content-image">
     <img src="{img.get('url', '')}" alt="{img.get('alt_text', topic)}" loading="lazy" />
 </figure>'''
 
-                # Find a position after an H2 that's not too close to another image
-                if h2_positions_updated and idx < len(h2_positions_updated):
-                    h2_pos = h2_positions_updated[idx]
-                    # Find the end of this H2 section
-                    section_end = content.find('</h2>', h2_pos)
-                    if section_end > 0:
-                        # Insert after the H2 content
-                        content = content[:section_end + 5] + '\n' + img_html + content[section_end + 5:]
+                if placement_positions:
+                    pos_idx = idx % len(placement_positions)
+                    insert_pos = placement_positions[pos_idx]
+                    # Insert AFTER the paragraph/heading (add newline before image)
+                    content = content[:insert_pos] + '\n\n' + img_html + '\n\n' + content[insert_pos:]
 
         return content
 
@@ -356,6 +365,20 @@ class WordPressPublisher:
                 if in_paragraph:
                     result.append('</p>')
                     in_paragraph = False
+                continue
+
+            # Headings: ### H3, #### H4
+            heading_match = re.match(r'^(#{1,6})\s+(.+)$', stripped)
+            if heading_match:
+                level = len(heading_match.group(1))
+                text = heading_match.group(2)
+                if in_list:
+                    result.append('</ul>')
+                    in_list = False
+                if in_paragraph:
+                    result.append('</p>')
+                    in_paragraph = False
+                result.append(f'<h{level}>{text}</h{level}>')
                 continue
 
             # Bold: **text**
@@ -400,101 +423,157 @@ class WordPressPublisher:
         return '\n'.join(result)
 
     def _wrap_faq_accordion(self, content: str) -> str:
-        """Wrap FAQ section in WordPress-compatible accordion format"""
+        """
+        Format FAQ section for WordPress Gutenberg Editor accordion.
+        Uses WordPress's native "Details" block format so you can easily
+        convert to accordion in the post editor.
+        """
         import re
 
-        # Check if FAQ section exists
-        has_faq_header = '### Frequently Asked Questions' in content
-        has_h4_questions = '<h4>' in content
-
-        if not has_faq_header and not has_h4_questions:
+        # Handle None or empty content
+        if not content:
             return content
 
-        # Simple WordPress-compatible accordion CSS
-        accordion_css = """
-<style>
-.faq-accordion-wrap {margin: 30px 0;}
-.faq-item-wrap {border-bottom: 1px solid #ddd;margin: 0;}
-.faq-question-wrap {padding: 18px 20px;background: #f8f9fa;cursor: pointer;font-weight: 600;font-size: 16px;display: flex;justify-content: space-between;align-items: center;}
-.faq-question-wrap:hover {background: #e9ecef;}
-.faq-question-wrap::after {content: "+";font-size: 24px;font-weight: 400;color: #666;}
-.faq-item-wrap.active .faq-question-wrap::after {content: "-";}
-.faq-answer-wrap {display: none;padding: 20px;background: #fff;line-height: 1.7;color: #555;}
-.faq-item-wrap.active .faq-answer-wrap {display: block;}
-</style>
-<script>
-document.addEventListener('DOMContentLoaded',function(){
-document.querySelectorAll('.faq-question-wrap').forEach(function(q){
-q.onclick=function(){
-var p=q.parentElement;
-if(p.classList.contains('active')){
-p.classList.remove('active');
-}else{
-document.querySelectorAll('.faq-item-wrap').forEach(function(i){i.classList.remove('active');});
-p.classList.add('active');}}});});
-</script>"""
+        # Check if FAQ section exists
+        has_faq_header = '### Frequently Asked Questions' in content or '<h3>Frequently Asked Questions</h3>' in content
+        has_h4_questions = '<h4>' in content
+        has_h3_questions = '<h3>' in content and 'Question' in content
 
-        # Process FAQ content
-        faq_html = f'{accordion_css}\n<div class="faq-accordion-wrap">'
+        if not has_faq_header and not has_h4_questions and not has_h3_questions:
+            return content
 
-        # Find FAQ section start
-        if has_faq_header:
-            parts = content.split('### Frequently Asked Questions')
+        # Find FAQ section - handle both markdown ### and HTML <h3>
+        faq_header = None
+        if '<h3>Frequently Asked Questions</h3>' in content:
+            faq_header = '<h3>Frequently Asked Questions</h3>'
+        elif '### Frequently Asked Questions' in content:
+            faq_header = '### Frequently Asked Questions'
+
+        if faq_header:
+            parts = content.split(faq_header)
             before_faq = parts[0]
             faq_section = parts[1] if len(parts) > 1 else ''
         else:
             before_faq = content
             faq_section = ''
 
-        # Find all H4 questions
+        # Format each FAQ as WordPress Gutenberg Details block
+        formatted_faq = '<!-- wp:details -->\n'
+
+        # Find all H4 questions (from #### in markdown)
         question_pattern = r'<h4>([^<]+)</h4>'
-        questions = [(m.start(), m.group(1)) for m in re.finditer(question_pattern, content)]
+        questions = list(re.finditer(question_pattern, faq_section))
+
+        # Also try H3 questions (from ### in markdown converted to <h3>)
+        if not questions:
+            question_pattern = r'<h3>([^<]+)</h3>'
+            questions = list(re.finditer(question_pattern, faq_section))
 
         if questions:
-            faq_html += '\n'
-            for idx, (pos, question) in enumerate(questions):
-                faq_html += f'<div class="faq-item-wrap">\n<div class="faq-question-wrap">{question}</div>\n'
+            for idx, match in enumerate(questions):
+                question = match.group(1)
 
-                # Find answer for this question (text until next H4)
-                start = pos
-                end = questions[idx + 1][0] if idx + 1 < len(questions) else len(content)
-                answer_text = content[start:end]
-                # Clean HTML tags for answer
-                answer = re.sub(r'<[^>]+>', '', answer_text)
-                answer = re.sub(r'\s+', ' ', answer).strip()
-                if answer.startswith(question):
-                    answer = answer[len(question):].strip()
-                answer = answer[:500]  # Limit length
+                # Get answer text between this question and next
+                start = match.end()
+                end = questions[idx + 1].start() if idx + 1 < len(questions) else len(faq_section)
+                answer_text = faq_section[start:end]
 
-                faq_html += f'<div class="faq-answer-wrap">{answer}</div>\n</div>\n'
+                # Clean the answer - keep paragraph tags but remove headings
+                answer_text = re.sub(r'<h[34]>[^<]+</h[34]>', '', answer_text)
+                answer_text = answer_text.strip()
 
-        faq_html += '</div>'
+                if question and answer_text:
+                    # Wrap as Gutenberg Details block (native WordPress accordion)
+                    formatted_faq += f'''<!-- wp:details -->
+<div class="wp-block-details"><summary>{question}</summary><div class="wp-block-details__content">{answer_text}</div></div>
+<!-- /wp:details -->\n'''
 
-        return before_faq + faq_html
+        formatted_faq += '<!-- /wp:details -->'
+
+        return before_faq + '\n' + formatted_faq
 
     def _add_seo_links(self, content: str, article_data: dict) -> str:
         """Add internal and external SEO links"""
 
-        primary_keyword = article_data.get('primary_keyword', '')
-        platform = article_data.get('platform', '')
+        primary_keyword = article_data.get('primary_keyword', '') or ''
+        platform = (article_data.get('platform') or '').lower()
+        title = (article_data.get('title') or '').lower()
 
-        # Internal links (placeholder - would link to related posts)
+        # Platform-specific official sources
+        sources_map = {
+            'windows': [
+                ('https://blogs.windows.com/', 'Microsoft Windows Blog'),
+                ('https://learn.microsoft.com/en-us/windows/', 'Microsoft Docs'),
+                ('https://support.microsoft.com/windows', 'Windows Support'),
+            ],
+            'macos': [
+                ('https://developer.apple.com/news/', 'Apple Developer News'),
+                ('https://support.apple.com/macos', 'macOS Support'),
+                ('https://apple.com/macos', 'macOS Overview'),
+            ],
+            'ios': [
+                ('https://developer.apple.com/news/', 'Apple Developer News'),
+                ('https://support.apple.com/ios', 'iOS Support'),
+                ('https://apple.com/ios', 'iOS Overview'),
+            ],
+            'android': [
+                ('https://developer.android.com/', 'Android Developers'),
+                ('https://android.com/', 'Android Official'),
+                ('https://support.google.com/pixel', 'Pixel Support'),
+            ],
+            'linux': [
+                ('https://kernel.org/', 'Linux Kernel'),
+                ('https://ubuntu.com/blog/', 'Ubuntu Blog'),
+                ('https://linux.com/', 'Linux.com'),
+            ],
+            'chrome': [
+                ('https://blog.google/products/chrome/', 'Chrome Blog'),
+                ('https://developer.chrome.com/', 'Chrome Developers'),
+            ],
+            'firefox': [
+                ('https://blog.mozilla.org/', 'Mozilla Blog'),
+                ('https://support.mozilla.org/', 'Firefox Support'),
+            ],
+            'office': [
+                ('https://blogs.microsoft.com/microsoft-365/', 'Microsoft 365 Blog'),
+                ('https://learn.microsoft.com/office/', 'Microsoft Office Docs'),
+            ],
+            'security': [
+                ('https://msrc.microsoft.com/update-guide/', 'Microsoft Security Guide'),
+                ('https://cisa.gov/', 'CISA'),
+                ('https://us-cert.cisa.gov/ncas/alerts', 'NCAS Alerts'),
+            ],
+        }
+
+        # Detect platform from title if not set
+        if not platform:
+            title_lower = title
+            for key in sources_map.keys():
+                if key in title_lower:
+                    platform = key
+                    break
+
+        # Get sources for platform, default to general tech sources
+        sources = sources_map.get(platform, [
+            ('https://techcrunch.com/', 'TechCrunch'),
+            ('https://theverge.com/', 'The Verge'),
+            ('https://wired.com/', 'Wired'),
+        ])
+
+        # Build sources HTML
+        sources_html = '<div class="sources">\n    <h3>Official Sources</h3>\n    <ul>\n'
+        for url, name in sources:
+            sources_html += f'        <li><a href="{url}" target="_blank" rel="noopener">{name}</a></li>\n'
+        sources_html += '    </ul>\n</div>'
+
+        # Internal links
+        platform_key = platform if platform else 'tech'
         internal_links = f'''
 <div class="related-links">
     <h3>Related Updates</h3>
     <ul>
-        <li><a href="/category/{platform}-updates/">More {platform.title()} Updates</a></li>
-        <li><a href="/windows-updates/">All Windows Updates</a></li>
-    </ul>
-</div>'''
-
-        # External authoritative links
-        external_links = '''
-<div class="sources">
-    <h3>Official Sources</h3>
-    <ul>
-        <li><a href="https://blogs.windows.com/" target="_blank" rel="noopener">Microsoft Windows Blog</a></li>
-        <li><a href="https://learn.microsoft.com/en-us/windows/" target="_blank" rel="noopener">Microsoft Docs</a></li>
+        <li><a href="/category/{platform_key}-updates/">More {platform_key.title()} Updates</a></li>
+        <li><a href="/category/tech-updates/">All Tech Updates</a></li>
     </ul>
 </div>'''
 
@@ -502,10 +581,10 @@ p.classList.add('active');}}});});
         if '### Final Thoughts' in content:
             content = content.replace(
                 '### Final Thoughts',
-                f'{external_links}\n\n### Final Thoughts'
+                f'{sources_html}\n\n### Final Thoughts'
             )
         else:
-            content += f'\n\n{external_links}'
+            content += f'\n\n{sources_html}'
 
         return content
 
@@ -547,20 +626,19 @@ p.classList.add('active');}}});});
         }
 
     def _create_seo_slug(self, keyword: str) -> str:
-        """Create SEO-friendly slug"""
+        """Create SEO-friendly slug - complete with main keyword"""
         import re
         slug = keyword.lower()
-        # Remove stop words
-        stop_words = ['a', 'an', 'the', 'is', 'in', 'at', 'on', 'for', 'to', 'of', 'and', 'or']
+        # Keep all words (don't remove stop words for complete slug)
         words = slug.split()
-        words = [w for w in words if w not in stop_words]
         slug = '-'.join(words)
-        # Remove special chars
+        # Remove special chars but keep hyphens
         slug = re.sub(r'[^\w-]', '', slug)
         # Remove multiple hyphens
         while '--' in slug:
             slug = slug.replace('--', '-')
-        return slug[:50]
+        # Keep slug descriptive but reasonable (80 chars max)
+        return slug[:80]
 
     def generate_schema_markup(self, article_data: dict, schema_type: str = "Article") -> str:
         """
@@ -568,11 +646,11 @@ p.classList.add('active');}}});});
         Types: Article, HowTo, FAQPage, NewsArticle, TechArticle
         """
 
-        primary_keyword = article_data.get('primary_keyword', '')
-        title = article_data.get('title', '')
-        meta_desc = article_data.get('meta_desc', '')[:200]
-        author = article_data.get('author', 'Harsh Mahilang')
-        category = article_data.get('category', 'Tech Updates')
+        primary_keyword = article_data.get('primary_keyword') or 'Tech Update'
+        title = article_data.get('title') or 'Tech Update Article'
+        meta_desc = (article_data.get('meta_desc') or 'Latest tech update from System Update India.')[:200]
+        author = article_data.get('author') or 'Harsh Mahilang'
+        category = article_data.get('category') or 'Tech Updates'
 
         # Base schema
         base_schema = {
@@ -786,29 +864,43 @@ p.classList.add('active');}}});});
         article_data = self.upload_article_images(article_data)
 
         # Format content with SEO structure
+        print("  [WP] Formatting content...")
         formatted_content = self.format_content(article_data)
+        if not formatted_content:
+            return {"success": False, "error": "Content formatting failed - empty result"}
 
         # Add schema markup
+        print("  [WP] Generating schema...")
         schema_type = article_data.get('schema_type', 'Article')
-        schema_markup = self.generate_schema_markup(article_data, schema_type)
+        try:
+            schema_markup = self.generate_schema_markup(article_data, schema_type)
+        except Exception as e:
+            print(f"  [WP] Schema error: {e}")
+            schema_markup = "{}"
 
         # Add schema script to content
         schema_script = f'<script type="application/ld+json">{schema_markup}</script>'
         formatted_content = schema_script + formatted_content
 
         # Get SEO meta
+        print("  [WP] Generating SEO meta...")
         seo_meta = self.format_seo_meta(article_data)
+        if not seo_meta or not isinstance(seo_meta, dict):
+            return {"success": False, "error": "SEO meta generation failed"}
 
         # Prepare post data
+        seo_slug = seo_meta.get('slug', 'default-slug')
+        seo_desc = seo_meta.get('description', '')
+
         post_data = {
             "title": article_data.get('title', 'Untitled'),
             "content": formatted_content,
-            "slug": seo_meta['slug'],
+            "slug": seo_slug,
             "status": "publish",
             "author": 1,
             "comment_status": "open",
             "ping_status": "open",
-            "excerpt": article_data.get('meta_desc', seo_meta['description'])[:100],
+            "excerpt": (article_data.get('meta_desc') or seo_desc)[:100] if seo_desc else '',
             # Yoast SEO meta
             "meta": {
                 "_yoast_wpseo_title": seo_meta['title'],
@@ -831,6 +923,12 @@ p.classList.add('active');}}});});
             if 'tags' in article_data:
                 tag_ids = self.get_or_create_tags(article_data['tags'])
                 post_data["tags"] = tag_ids
+
+            # Set featured image (first uploaded image)
+            images = article_data.get('images', [])
+            if images and images[0].get('wordpress_id'):
+                post_data["featured_media"] = images[0]['wordpress_id']
+                print(f"  [WP] Setting featured image: {images[0].get('wordpress_id')}")
 
             # Make API call
             response = requests.post(

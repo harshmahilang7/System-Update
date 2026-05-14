@@ -24,6 +24,7 @@ class ResearchAgent:
         self.model = os.getenv("ANTHROPIC_MODEL") or "minimax-m2.5-free"
 
         self.platforms = {
+            # Windows - Official + Top Competitors
             "windows": {
                 "name": "Windows",
                 "sources": [
@@ -33,6 +34,29 @@ class ResearchAgent:
                 ],
                 "keywords": ["windows", "windows 11", "windows 10", "patch tuesday", "cumulative update"]
             },
+            "windows_competitors": {
+                "name": "Windows News",
+                "sources": [
+                    "https://www.windowscentral.com/",
+                    "https://www.bleepingcomputer.com/",
+                    "https://www.howtogeek.com/",
+                    "https://www.neowin.net/",
+                    "https://www.ghacks.net/",
+                    "https://www.thewindowsclub.com/",
+                    "https://www.windowslatest.com/",
+                    "https://www.pureinfotech.com/",
+                    "https://www.windowsreport.com/",
+                    "https://www.winbuzzer.com/",
+                    "https://www.intowindows.com/",
+                    "https://www.appuals.com/",
+                    "https://nerdschalk.com/",
+                    "https://www.majorgeeks.com/",
+                    "https://helpdeskgeek.com/",
+                    "https://www.makeuseof.com/",
+                ],
+                "keywords": ["windows 11", "windows 12", "microsoft update", "windows fix", "patch tuesday"]
+            },
+            # Android - Official + Top Sites
             "android": {
                 "name": "Android",
                 "sources": [
@@ -41,13 +65,29 @@ class ResearchAgent:
                 ],
                 "keywords": ["android", "google pixel", "android update", "security patch"]
             },
-            "macos": {
-                "name": "macOS",
+            "android_competitors": {
+                "name": "Android News",
                 "sources": [
-                    "https://www.apple.com/newsroom/",
+                    "https://www.xda-developers.com/",
+                    "https://www.androidpolice.com/",
+                    "https://9to5google.com/",
+                    "https://www.androidauthority.com/",
+                    "https://www.sammobile.com/news/",
+                    "https://www.gsmarena.com/news.php3",
+                    "https://www.gizmochina.com/",
+                    "https://www.androidheadlines.com/",
+                    "https://www.rootmygalaxy.com/",
+                    "https://www.themobileindian.com/",
+                    "https://www.piunikaweb.com/",
+                    "https://www.droidwin.com/",
+                    "https://www.getdroidtips.com/",
+                    "https://nashvillechatter.com/",
+                    "https://www.huaweicentral.com/",
+                    "https://xiaomiui.net/",
                 ],
-                "keywords": ["macos", "apple mac", "sequoia", "ventura"]
+                "keywords": ["android 16", "pixel update", "galaxy s25", "android security patch"]
             },
+            # iOS / Apple
             "ios": {
                 "name": "iOS",
                 "sources": [
@@ -55,6 +95,19 @@ class ResearchAgent:
                 ],
                 "keywords": ["ios", "iphone", "ipad", "ipad os"]
             },
+            "apple_competitors": {
+                "name": "Apple News",
+                "sources": [
+                    "https://9to5mac.com/",
+                    "https://www.macrumors.com/",
+                    "https://appleinsider.com/",
+                    "https://www.imore.com/",
+                    "https://www.cultofmac.com/",
+                    "https://www.phonearena.com/",
+                ],
+                "keywords": ["ios 19", "iphone 17", "apple update", "macos 26"]
+            },
+            # Linux / Open Source
             "linux": {
                 "name": "Linux",
                 "sources": [
@@ -63,6 +116,19 @@ class ResearchAgent:
                 ],
                 "keywords": ["linux", "ubuntu", "kernel", "distribution"]
             },
+            "linux_competitors": {
+                "name": "Linux News",
+                "sources": [
+                    "https://www.omgubuntu.co.uk/",
+                    "https://itsfoss.com/",
+                    "https://linuxuprising.com/",
+                    "https://www.ghacks.net/category/linux/",
+                    "https://www.linuxuprising.com/",
+                    "https://www.betanews.com/",
+                ],
+                "keywords": ["ubuntu 26.04", "linux kernel", "linux mint", "fedora"]
+            },
+            # Browsers
             "chrome": {
                 "name": "Chrome",
                 "sources": [
@@ -70,13 +136,94 @@ class ResearchAgent:
                 ],
                 "keywords": ["chrome", "google chrome", "browser"]
             },
-            "firefox": {
-                "name": "Firefox",
+            "browser_competitors": {
+                "name": "Browser News",
                 "sources": [
+                    "https://chromestory.com/",
+                    "https://chromeunboxed.com/",
                     "https://www.mozilla.org/en-US/firefox/releases/",
+                    "https://vivaldi.com/blog/",
+                    "https://brave.com/blog/",
+                    "https://www.techrepublic.com/",
+                    "https://www.arstechnica.com/",
                 ],
-                "keywords": ["firefox", "mozilla"]
+                "keywords": ["chrome update", "firefox", "edge", "vivaldi", "brave browser"]
             },
+            # Security
+            "security": {
+                "name": "Security",
+                "sources": [
+                    "https://msrc.microsoft.com/update-guide",
+                    "https://source.android.com/security/bulletin",
+                ],
+                "keywords": ["security patch", "vulnerability", "cve", "malware"]
+            },
+            "security_competitors": {
+                "name": "Security News",
+                "sources": [
+                    "https://thehackernews.com/",
+                    "https://krebsonsecurity.com/",
+                    "https://www.bleepingcomputer.com/news/security/",
+                    "https://www.cyberscoop.com/",
+                    "https://www.darkreading.com/",
+                ],
+                "keywords": ["security breach", "malware", "ransomware", "phishing", "cve"]
+            },
+            # Indian Tech
+            "indian_tech": {
+                "name": "Indian Tech",
+                "sources": [
+                    "https://fossbytes.com/",
+                    "https://www.beebom.com/",
+                    "https://www.techviral.com/",
+                    "https://www.gadgets-to-use.com/",
+                    "https://www.techwiser.com/",
+                    "https://www.techpp.com/",
+                    "https://www.guidingtech.com/",
+                    "https://www.mysmartprice.com/",
+                    "https://www.gadgets360.com/",
+                    "https://www.91mobiles.com/",
+                    "https://www.smartprix.com/",
+                    "https://www.indiashots.com/",
+                    "https://www.indiatoday.in/technology",
+                ],
+                "keywords": ["india", "smartphone launch", "budget phone", "tech news india"]
+            },
+            # Samsung / OnePlus / Xiaomi
+            "mobile_brands": {
+                "name": "Mobile Brands",
+                "sources": [
+                    "https://news.samsung.com/in/",
+                    "https://community.oneplus.com/",
+                    "https://in.nothing.tech/",
+                    "https://www.mi.com/",
+                    "https://www.sammyfans.com/",
+                    "https://www.piunikaweb.com/",
+                ],
+                "keywords": ["samsung galaxy", "oneplus", "nothing phone", "redmi", "poco"]
+            },
+            # Hardware / Drivers
+            "hardware": {
+                "name": "Hardware & Drivers",
+                "sources": [
+                    "https://www.tomshardware.com/",
+                    "https://www.techpowerup.com/",
+                    "https://www.anandtech.com/",
+                ],
+                "keywords": ["nvidia", "amd", "intel", "gpu", "cpu", "driver update"]
+            },
+            # Troubleshooting / Fixes
+            "fixes": {
+                "name": "Tech Fixes",
+                "sources": [
+                    "https://www.minitool.com/",
+                    "https://www.easeus.com/",
+                    "https://www.partitionwizard.com/",
+                    "https://www.softwarekeep.com/blog/",
+                ],
+                "keywords": ["fix", "tutorial", "how to", "troubleshoot", "repair"]
+            },
+            # Office
             "office": {
                 "name": "Microsoft Office",
                 "sources": [
@@ -128,24 +275,33 @@ class ResearchAgent:
         return result
 
     def _scrape_news(self, platforms: List[str], limit_per_platform: int = 3) -> List[Dict]:
-        """Scrape news from web sources"""
+        """Scrape news from web sources - FAST mode"""
 
         all_news = []
+        target_count = limit_per_platform * len(platforms) * 2  # Get enough news
 
         for platform in platforms:
             if platform not in self.platforms:
                 continue
 
+            # Early exit if we have enough
+            if len(all_news) >= target_count:
+                break
+
             platform_info = self.platforms[platform]
             sources = platform_info.get("sources", [])
 
-            for source in sources:
+            # Only scrape first 3 sources per platform (fastest ones)
+            for source in sources[:3]:
+                if len(all_news) >= target_count:
+                    break
+
                 try:
                     news = self._scrape_source(source, platform)
                     all_news.extend(news[:limit_per_platform])
-                    print(f"[SCRAPER] {platform}: {len(news)} items from {source[:50]}...")
+                    print(f"[SCRAPER] {platform}: {len(news)} from {source[:40]}...")
                 except Exception as e:
-                    print(f"[WARNING] Failed to scrape {source}: {str(e)[:50]}")
+                    print(f"[WARNING] Failed: {source[:40]}")
 
         return all_news
 
@@ -154,7 +310,7 @@ class ResearchAgent:
         news = []
 
         try:
-            response = requests.get(url, headers=self.headers, timeout=10)
+            response = requests.get(url, headers=self.headers, timeout=5)  # Fast timeout
             response.raise_for_status()
 
             # Simple parsing - look for article-like content

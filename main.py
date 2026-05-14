@@ -148,14 +148,19 @@ class AutoBlogSystem:
             author=self.config['default_author']
         )
 
-        self.log(f"Article generated: {article_data['word_count']} words")
+        if not article_data:
+            self.log("Article generation failed - no content returned", "ERROR")
+            return {"success": False, "topic": title, "error": "Article generation failed"}
+
+        self.log(f"Article generated: {article_data.get('word_count', 0)} words")
 
         # Step 2: SEO Audit
         self.log("[STEP 3] Running SEO audit...")
 
+        content = article_data.get('content', '')
         audit_result = self.auditor.analyze(
             keyword=title,
-            content=article_data['content'][:1400]
+            content=content[:1400] if content else ''
         )
 
         self.log(f"SEO Score: {audit_result['overall']}/100, E-E-A-T: {audit_result['eeat']}/100")
@@ -166,7 +171,7 @@ class AutoBlogSystem:
         images = self.image_gen.generate_post_images(
             topic=title,
             platform=platform,
-            count=4  # Generate 4 images: featured + 3 content images
+            count=4  # 4 images: featured + 3 content images
         )
 
         if images:
@@ -219,11 +224,23 @@ class AutoBlogSystem:
             "status": "draft"
         }
 
+        # Validate content before publishing
+        if not article_data.get('content') or len(article_data.get('content', '')) < 100:
+            self.log(f"Content too short or empty, skipping publish", "WARNING")
+            result["status"] = "content_invalid"
+            return result
+
         # Step 6: Publish to WordPress
         if auto_publish:
             self.log("[STEP 7] Publishing to WordPress...")
 
-            pub_result = self.publisher.publish(article_data)
+            try:
+                pub_result = self.publisher.publish(article_data)
+            except Exception as e:
+                import traceback
+                self.log(f"Publish error: {e}", "ERROR")
+                self.log(traceback.format_exc(), "ERROR")
+                return {"success": False, "topic": title, "error": str(e)}
 
             if pub_result.get("success"):
                 result["url"] = pub_result.get("url")
@@ -332,12 +349,16 @@ class AutoBlogSystem:
         """Generate single article for specific topic"""
         self.log(f"Generating article for: {topic}")
 
-        # Check if already posted
-        if self.database.post_exists(keyword=topic):
-            self.log("This topic has already been posted!", "WARNING")
-            existing = self.database.get_post_by_keyword(topic)
-            if existing:
-                self.log(f"Existing post: {existing.get('wordpress_url', 'Local only')}")
+        # Check if similar topic already exists
+        similar = self.database.check_similar_post(topic)
+        if similar:
+            self.log(f"SIMILAR post already exists!", "WARNING")
+            self.log(f"  Title: {similar.get('title', 'N/A')[:60]}...")
+            self.log(f"  Status: {similar.get('status', 'unknown')}")
+            if similar.get('url'):
+                self.log(f"  URL: {similar.get('url')}")
+            self.log("Skipping to avoid duplicate content...")
+            return {"success": False, "topic": topic, "error": "Similar post exists", "existing": similar}
 
         topic_data = {
             "title": topic,

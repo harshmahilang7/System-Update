@@ -19,26 +19,73 @@ class HiggsfieldImageGenerator:
     def __init__(self):
         self.is_windows = platform.system() == "Windows"
 
-        # Image types for blog posts (3-5 per article)
+        # Image types for blog posts - matching new prompt system
+        # Naming: featured (hero), intro, feature_1, feature_2, conclusion
         self.image_types = [
-            {"name": "featured", "prompt_suffix": "professional photography, high-quality stock photo, editorial style, 16:9 aspect ratio, natural lighting, real device mockup if relevant"},
-            {"name": "intro", "prompt_suffix": "professional stock photo, real场景, natural lighting, editorial photography, modern tech context"},
-            {"name": "feature_1", "prompt_suffix": "realistic screenshot or actual device photo, authentic interface, practical demonstration, real software UI"},
-            {"name": "feature_2", "prompt_suffix": "actual product photography, real device or UI, authentic representation, professional quality"},
-            {"name": "conclusion", "prompt_suffix": "professional stock photo, summary visual, real场景, clean modern aesthetic"},
+            {"name": "featured", "description": "Hero image - editorial photorealistic"},
+            {"name": "intro", "description": "Introduction - lifestyle/context"},
+            {"name": "feature_1", "description": "Feature image 1 - device/technical"},
+            {"name": "feature_2", "description": "Feature image 2 - practical application"},
+            {"name": "conclusion", "description": "Conclusion - forward-looking visual"},
         ]
 
-        # Platform styles
+        # Platform styles - photorealistic editorial
         self.platform_styles = {
-            "windows": "Windows 11 Fluent Design, Microsoft blue-purple gradient, modern desktop UI, sleek",
-            "android": "Android Material Design 3, Google green-teal colors, modern mobile interface, clean",
-            "ios": "Apple iOS, silver-white iPhone design, sleek minimal Apple aesthetics",
-            "macos": "macOS Sonoma, Apple desktop with widgets, glass morphism, modern Mac interface",
-            "linux": "Linux desktop environment, Tux penguin, terminal window, open source software",
-            "chrome": "Google Chrome browser, colorful logo, clean web interface, modern browser",
-            "firefox": "Mozilla Firefox, fox logo, orange browser, modern web browser design",
-            "office": "Microsoft Office 365, colorful productivity icons, Word Excel PowerPoint, modern",
-            "security": "cybersecurity concept, shield with lock, secure protection, digital security"
+            "windows": "Modern laptop or desktop computer showing Windows 11 interface, sleek Microsoft Surface device, blue-purple ambient lighting, professional tech workspace",
+            "android": "Modern Android smartphone in hand, Google Pixel or Samsung Galaxy device, clean tech lifestyle setting, green-teal accent lighting",
+            "ios": "Apple iPhone or MacBook in premium setting, Apple Store or workspace environment, silver-white lighting, minimalist Apple aesthetic",
+            "macos": "Apple Mac desktop in modern office, glass morphism UI visible, clean workspace with natural light",
+            "linux": "Developer workstation with Linux terminal, open-source coding environment, modern tech workspace",
+            "chrome": "Laptop or desktop with Chrome browser open, modern web interface, colorful Google workspace",
+            "firefox": "Computer with Firefox browser, modern browsing setup, orange accent lighting",
+            "office": "Modern office workspace with laptop showing Microsoft Office apps, productivity setup, clean business environment",
+            "security": "Modern cybersecurity scene, clean secure workspace, shield or lock visual elements, blue security lighting"
+        }
+
+        # Featured image prompt - photorealistic editorial hero
+        self.featured_prompt = """Create a highly realistic, photorealistic blog featured image in editorial style for an article about {topic}. The image should feel premium, modern, and visually compelling — suitable for a professional news/blog header.
+
+IMPORTANT FLEXIBILITY:
+- Humans are OPTIONAL — you can include them but they are NOT required
+- Professional workspace is NOT required — mix it up with varied settings
+- Vary the environment based on the topic: abstract tech patterns, nature+tech fusion, urban scenes, clean minimal backgrounds, product shots, or conceptual visuals
+- The image should match the ARTICLE CONTENT, not just show generic office场景
+
+Visual approach:
+- Choose ONE compelling visual direction that represents the topic
+- Use authentic, detailed elements relevant to {topic}
+- Natural lighting from realistic light sources
+- Cinematic depth of field, sharp focus on main subject
+
+Style requirements:
+- Photorealistic, ultra detailed, cinematic lighting
+- HDR quality, realistic shadows and reflections
+- Premium blog aesthetic, balanced color grading
+- Modern website hero image style
+- NO cartoon, illustration, or cartoonish look
+- NO exaggerated YouTube thumbnail effects
+- NO text or words in the image
+
+Aspect ratio: 16:9 wide banner
+Quality: Ultra HD, 4K, highly detailed, professional editorial photography style"""
+
+        # Content image prompts - realistic supporting visuals
+        self.content_prompts = {
+            "intro": """Photorealistic introduction image for a blog article about {topic}. Show a compelling visual that sets the scene — this could be a conceptual shot, abstract tech pattern, nature+tech fusion, clean minimal product shot, or a relevant real-world scenario. Humans and workspaces are NOT required — choose what best fits the topic.
+
+Style: Professional photography, photorealistic, natural lighting, clean modern aesthetic, no text, no UI mockups. 16:9 aspect ratio, 4K quality, editorial style.""",
+
+            "feature_1": """Photorealistic feature image for technical section of an article about {topic}. Show relevant technical visual — this could be: device/product shot, software interface, abstract representation, data visualization concept, close-up detail, or symbolic imagery. Humans and office workspace are NOT required — pick what represents the topic best.
+
+Style: Professional product photography, photorealistic, clean setup, natural lighting. No cartoon or illustration. 16:9, 4K quality.""",
+
+            "feature_2": """Photorealistic supporting image for an article about {topic}. Show practical application, comparison, or example in a visually interesting way. Options: product shots, conceptual visuals, comparison diagram (as photo), relevant environment, or abstract representation. NOT restricted to devices or office settings.
+
+Style: Photorealistic, professional setup, natural lighting, clean modern look. 16:9, 4K.""",
+
+            "conclusion": """Photorealistic conclusion image for an article about {topic}. Show a forward-looking or summary visual. This could be: clean minimal background, abstract tech art, positive mood scene, conceptual future visualization, or relevant symbolic imagery. Humans and professional workspaces are OPTIONAL, not required.
+
+Style: Professional editorial photography, premium aesthetic, photorealistic, natural lighting, realistic depth. No text, no icons. 16:9 aspect ratio, 4K quality."""
         }
 
     def generate_image(self, prompt: str, output_path: str) -> Optional[str]:
@@ -55,8 +102,8 @@ class HiggsfieldImageGenerator:
         try:
             print(f"  [HF] Generating: {prompt[:50]}...")
 
-            # Build Higgsfield command using correct syntax
-            cmd = f'& {{higgsfield generate create gpt_image_2 --prompt "{prompt}" --aspect_ratio 16:9 --resolution 2k --wait}}'
+            # Build Higgsfield command - optimized for credits (lower resolution)
+            cmd = f'& {{higgsfield generate create gpt_image_2 --prompt "{prompt}" --aspect_ratio 16:9 --resolution 1024 --wait}}'
 
             # Run command via PowerShell
             result = subprocess.run(
@@ -213,6 +260,7 @@ class HiggsfieldImageGenerator:
     def generate_post_images(self, topic: str, platform: str = "windows", count: int = 4) -> List[Dict]:
         """
         Generate multiple SEO images for a blog post
+        Uses photorealistic editorial style for premium blog appearance
 
         Args:
             topic: Article topic
@@ -222,29 +270,41 @@ class HiggsfieldImageGenerator:
         Returns:
             List of generated image info
         """
-        print(f"  [HF] Generating {count} images for: {topic}")
+        print(f"  [HF] Generating {count} photorealistic images for: {topic}")
 
         images = []
-        style = self.platform_styles.get(platform, self.platform_styles["windows"])
+        platform_style = self.platform_styles.get(platform, self.platform_styles["windows"])
 
-        for i, img_type in enumerate(self.image_types[:count]):
-            # Build prompt - explicitly exclude text, UI elements, selection highlights
-            # Use clean artwork focus - no screenshots
-            prompt = f"""Minimalist abstract tech artwork for: {topic}.
-Pure decorative illustration, clean vector art style, no realistic UI.
-Style: {style}.
-Color palette: modern tech colors, gradient background.
-NO: text, words, screenshots, UI elements, interfaces, buttons, checkboxes, menus, cursors, selections, highlighted items, small icons, toolbars.
-YES: abstract shapes, geometric patterns, gradient flows, artistic compositions, large visual elements.
-Format: clean illustration, 4K quality, no photography."""
+        # Image type order: featured, intro, feature_1, feature_2, conclusion
+        image_order = ["featured", "intro", "feature_1", "feature_2", "conclusion"]
+
+        for i in range(count):
+            img_type_name = image_order[i] if i < len(image_order) else f"image_{i}"
+
+            # Build prompt based on image type
+            if img_type_name == "featured":
+                # Featured image - full editorial prompt
+                prompt = self.featured_prompt.format(topic=topic)
+            elif img_type_name in self.content_prompts:
+                # Content images - use specific prompts
+                prompt = self.content_prompts[img_type_name].format(topic=topic)
+            else:
+                # Fallback - use intro style
+                prompt = self.content_prompts["intro"].format(topic=topic)
+
+            # Add platform-specific details for featured image
+            if img_type_name == "featured":
+                prompt += f"\n\nAdditional context: {platform_style}"
 
             # Output path
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             slug = self._slugify(topic)
-            filename = f"{timestamp}_{slug}_{img_type['name']}.png"
+            filename = f"{timestamp}_{slug}_{img_type_name}.png"
             output_dir = Path("images")
             output_dir.mkdir(exist_ok=True)
             output_path = str(output_dir / filename)
+
+            print(f"  [HF] Generating {img_type_name} image...")
 
             # Generate
             result = self.generate_image(prompt, output_path)
@@ -253,10 +313,11 @@ Format: clean illustration, 4K quality, no photography."""
                 images.append({
                     "path": result,
                     "filename": filename,
-                    "type": img_type["name"],
+                    "type": img_type_name,
                     "alt_text": f"{topic}",
-                    "prompt": prompt
+                    "prompt": prompt[:200] + "..."  # Truncate for storage
                 })
+                print(f"  [HF] Generated: {img_type_name}")
 
         return images
 

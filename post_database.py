@@ -77,7 +77,7 @@ class PostDatabase:
         conn.close()
 
     def post_exists(self, title=None, slug=None, keyword=None) -> bool:
-        """Check if post already exists"""
+        """Check if post already exists - exact or very similar match"""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
@@ -85,20 +85,64 @@ class PostDatabase:
         params = []
 
         if title:
+            # Exact title match
             query += " AND title = ?"
             params.append(title)
         if slug:
-            query += " OR slug = ?"
-            params.append(slug)
+            # Slug match
+            query += " OR slug LIKE ?"
+            params.append(f"%{slug[:20]}%")
         if keyword:
-            query += " OR primary_keyword = ?"
-            params.append(keyword)
+            # Check for similar keywords (first 3 words)
+            key_words = keyword.split()[:3]
+            if key_words:
+                key_pattern = '%' + ' '.join(key_words) + '%'
+                query += " OR title LIKE ? OR primary_keyword LIKE ?"
+                params.extend([key_pattern, key_pattern])
 
         cursor.execute(query, params)
         count = cursor.fetchone()[0]
         conn.close()
 
         return count > 0
+
+    def check_similar_post(self, title: str) -> dict:
+        """Check for similar/related post - needs 2+ matching key words"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        # Extract important words (skip short/common words)
+        stop_words = {'windows', 'microsoft', 'google', 'apple', 'new', 'update', '2026', '2025', 'features', 'beta', 'mode', 'pc', 'rog', 'ally', 'year'}
+        words = title.lower().split()
+        key_words = [w for w in words if len(w) > 3 and w.lower() not in stop_words][:5]
+
+        if len(key_words) >= 2:
+            # Need at least 2 important words to match
+            for word in key_words:
+                search_term = f'%{word}%'
+                cursor.execute("""
+                    SELECT id, title, slug, status, wordpress_url
+                    FROM posts
+                    WHERE title LIKE ? OR primary_keyword LIKE ?
+                """, (search_term, search_term))
+
+                matches = cursor.fetchall()
+                # Check if match has at least 2 of our key words
+                for row in matches:
+                    match_title = row[1].lower()
+                    matching_words = sum(1 for w in key_words if w in match_title)
+                    if matching_words >= 2:
+                        conn.close()
+                        return {
+                            'id': row[0],
+                            'title': row[1],
+                            'slug': row[2],
+                            'status': row[3],
+                            'url': row[4]
+                        }
+
+        conn.close()
+        return None
 
     def get_unique_topics(self, keywords: list, limit: int = 5) -> list:
         """Get topics that haven't been posted yet"""
