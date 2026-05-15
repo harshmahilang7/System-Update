@@ -275,7 +275,7 @@ class ResearchAgent:
         return result
 
     def _scrape_news(self, platforms: List[str], limit_per_platform: int = 3) -> List[Dict]:
-        """Scrape news from web sources - FAST mode"""
+        """Scrape news from web sources - FAST mode with recency prioritization"""
 
         all_news = []
         target_count = limit_per_platform * len(platforms) * 2  # Get enough news
@@ -303,10 +303,13 @@ class ResearchAgent:
                 except Exception as e:
                     print(f"[WARNING] Failed: {source[:40]}")
 
+        # Sort by recency (newest first) - PRIORITY UPGRADE
+        all_news = self._sort_by_recency(all_news)
+
         return all_news
 
     def _scrape_source(self, url: str, platform: str) -> List[Dict]:
-        """Scrape a single news source"""
+        """Scrape a single news source - with date extraction for recency"""
         news = []
 
         try:
@@ -317,7 +320,6 @@ class ResearchAgent:
             text = response.text
 
             # Try to extract meaningful titles and summaries
-            # This is a simplified approach - production would use BeautifulSoup
             import re
 
             # Look for headlines
@@ -327,6 +329,20 @@ class ResearchAgent:
             # Look for paragraphs
             para_pattern = r'<p[^>]*>([^<]+)</p>'
             paras = re.findall(para_pattern, text, re.IGNORECASE)
+
+            # Try to extract dates from meta tags, time elements, or common date patterns
+            date_patterns = [
+                r'<time[^>]*datetime="([^"]+)"',
+                r'<meta[^>]*content="([^"]+)"[^>]*name="(?:publication_date|date|pubdate)"',
+                r'datetime="([^"]+)"',
+                r'(\d{4}-\d{2}-\d{2})',
+                r'(\d{1,2}/\d{1,2}/\d{4})',
+            ]
+
+            extracted_dates = []
+            for pattern in date_patterns:
+                dates = re.findall(pattern, text, re.IGNORECASE)
+                extracted_dates.extend(dates)
 
             # Clean and filter
             for title in titles[:10]:
@@ -340,11 +356,25 @@ class ResearchAgent:
                             summary = para[:150]
                             break
 
+                    # Try to parse a date
+                    parsed_date = None
+                    for date_str in extracted_dates[:3]:
+                        try:
+                            # Try ISO format first
+                            if '-' in date_str and len(date_str) >= 10:
+                                parsed_date = datetime.fromisoformat(date_str[:10])
+                                break
+                        except:
+                            pass
+
+                    # Use parsed date or default to now
+                    news_date = parsed_date.isoformat() if parsed_date else datetime.now().isoformat()
+
                     news.append({
                         "title": title,
                         "summary": summary,
                         "source": url,
-                        "date": datetime.now().isoformat(),
+                        "date": news_date,
                         "platform": platform
                     })
 
@@ -353,20 +383,72 @@ class ResearchAgent:
 
         return news
 
+    def _sort_by_recency(self, news: List[Dict]) -> List[Dict]:
+        """Sort news by recency - newest first. Priority upgrade."""
+
+        def get_priority_score(item):
+            """Higher score = more recent = higher priority"""
+            score = 0
+            date_str = item.get('date', '')
+            status = item.get('status', '').lower()
+
+            # Parse the date if available
+            try:
+                if date_str:
+                    item_date = datetime.fromisoformat(date_str.replace('Z', '+00:00'))
+                    # Compare to now
+                    hours_ago = (datetime.now() - item_date.replace(tzinfo=None)).total_seconds() / 3600
+
+                    # Score based on age (newer = higher)
+                    if hours_ago < 1:  # Last hour
+                        score += 100
+                    elif hours_ago < 6:  # Last 6 hours
+                        score += 80
+                    elif hours_ago < 24:  # Last day
+                        score += 60
+                    elif hours_ago < 48:  # Last 2 days
+                        score += 40
+                    elif hours_ago < 72:  # Last 3 days
+                        score += 20
+                    elif hours_ago < 168:  # Last week
+                        score += 10
+                    else:
+                        score += 0
+            except:
+                score += 5  # Default for unparseable dates
+
+            # "released" status gets priority over "upcoming"
+            if status == 'released':
+                score += 5
+            elif status == 'upcoming':
+                score += 2
+
+            # High urgency gets boost
+            urgency = item.get('urgency', '').lower()
+            if urgency == 'high':
+                score += 3
+
+            return score
+
+        # Sort by priority score (descending - highest first)
+        return sorted(news, key=get_priority_score, reverse=True)
+
     def _ai_process_news(self, scraped_news: List[Dict], limit: int) -> List[Dict]:
-        """Use AI to process scraped news into article-ready topics"""
+        """Use AI to process scraped news into article-ready topics - PRIORITIZES RECENCY"""
 
         if not scraped_news:
             # Fall back to AI-only research if scraping failed
             return self._ai_research_fallback(limit)
 
-        # Build prompt with scraped data
+        # Build prompt with scraped data - sorted by recency already
         news_summary = "\n".join([
-            f"- {n.get('title', 'N/A')}: {n.get('summary', 'N/A')[:100]}... [Source: {n.get('source', '')}, Platform: {n.get('platform', '')}]"
+            f"- {n.get('title', 'N/A')}: {n.get('summary', 'N/A')[:100]}... [Source: {n.get('source', '')}, Date: {n.get('date', 'recent')}]"
             for n in scraped_news[:20]
         ])
 
         prompt = f"""You are a tech news researcher for System Update India (systemupdate.in).
+
+CRITICAL: Prioritize the MOST RECENT news first! The items are sorted by recency - focus on latest releases.
 
 Based on the following scraped news items, create {limit} article-ready topics for System Update India:
 
@@ -379,6 +461,7 @@ For each topic, provide:
 - status: "released" if already available, "upcoming" if expected
 - urgency: "high" for security/critical, "medium" for features, "low" for optional
 - category: One of: Windows Updates, Android Updates, macOS Updates, iOS Updates, Linux Updates, Browser Updates, Office Updates, Security News
+- published_date: If mentioned, the date the news was published (can be empty if not found)
 
 Return as JSON array. Example:
 [
@@ -388,7 +471,8 @@ Return as JSON array. Example:
     "key_points": ["15 security patches", "New AI features", "Performance improvements", "Fixes for Known Issues"],
     "status": "released",
     "urgency": "high",
-    "category": "Windows Updates"
+    "category": "Windows Updates",
+    "published_date": "2026-05-12"
   }}
 ]"""
 
@@ -401,7 +485,7 @@ Return as JSON array. Example:
             return self._ai_research_fallback(limit)
 
     def _ai_research_fallback(self, limit: int) -> List[Dict]:
-        """Fallback to AI-only research when scraping fails"""
+        """Fallback to AI-only research when scraping fails - PRIORITIZE RECENT"""
 
         print("[RESEARCH] Using AI-only research mode...")
 
@@ -409,9 +493,14 @@ Return as JSON array. Example:
 
         prompt = f"""You are a tech news researcher for System Update India (systemupdate.in).
 
-Create {limit} article topics about the latest and upcoming software updates for: {platforms_list}.
+IMPORTANT: Prioritize the MOST RECENT news and updates from May 2026!
 
-Write about recent or upcoming updates that would be relevant for readers in May 2026. Include both recently released updates and upcoming ones that have been officially announced.
+Create {limit} article topics about the latest software updates for: {platforms_list}.
+
+Focus on:
+- Updates released in the last 1-7 days (May 2026)
+- Breaking news and urgent security patches
+- Recently announced features/updates
 
 For each topic provide:
 - title: Clear article title with the update name
@@ -420,8 +509,9 @@ For each topic provide:
 - status: "released" or "upcoming"
 - urgency: high/medium/low
 - category: Appropriate category
+- published_date: The date this was released (in 2026)
 
-Return as JSON array. Be specific with real update names like "KB5053598", "May 2026 Update", etc."""
+Return as JSON array sorted by recency (newest first). Be specific with real update names like "KB5053598", "May 2026 Update", etc."""
 
         try:
             response = self._call_ai(prompt)

@@ -104,7 +104,12 @@ class WordPressPublisher:
                     "title": result.get('title', {}).get('rendered', ''),
                 }
             else:
-                print(f"  [WP] Upload error: {response.status_code} - {response.text[:100]}")
+                print(f"  [WP] Upload error: {response.status_code}")
+                try:
+                    error_data = response.json()
+                    print(f"  [WP] Error details: {error_data}")
+                except:
+                    print(f"  [WP] Response: {response.text[:200]}")
                 return None
 
         except Exception as e:
@@ -163,8 +168,13 @@ class WordPressPublisher:
         for i, img in enumerate(images):
             # Get file path from img dict
             file_path = img.get('path', '')
-            if not file_path or not os.path.exists(file_path):
-                print(f"  [WP] Skipping image {i+1}: file not found")
+            print(f"  [WP] Image {i+1} path: {file_path}")
+            if not file_path:
+                print(f"  [WP] Skipping image {i+1}: no path defined")
+                continue
+            if not os.path.exists(file_path):
+                print(f"  [WP] Skipping image {i+1}: file not found at {file_path}")
+                print(f"  [WP] Current dir: {os.getcwd()}")
                 continue
 
             # Upload to WordPress
@@ -869,19 +879,6 @@ class WordPressPublisher:
         if not formatted_content:
             return {"success": False, "error": "Content formatting failed - empty result"}
 
-        # Add schema markup
-        print("  [WP] Generating schema...")
-        schema_type = article_data.get('schema_type', 'Article')
-        try:
-            schema_markup = self.generate_schema_markup(article_data, schema_type)
-        except Exception as e:
-            print(f"  [WP] Schema error: {e}")
-            schema_markup = "{}"
-
-        # Add schema script to content
-        schema_script = f'<script type="application/ld+json">{schema_markup}</script>'
-        formatted_content = schema_script + formatted_content
-
         # Get SEO meta
         print("  [WP] Generating SEO meta...")
         seo_meta = self.format_seo_meta(article_data)
@@ -901,16 +898,14 @@ class WordPressPublisher:
             "comment_status": "open",
             "ping_status": "open",
             "excerpt": (article_data.get('meta_desc') or seo_desc)[:100] if seo_desc else '',
-            # Yoast SEO meta
+            # Yoast + RankMath SEO meta
             "meta": {
                 "_yoast_wpseo_title": seo_meta['title'],
                 "_yoast_wpseo_metadesc": seo_meta['description'],
                 "_yoast_wpseo_focuskw": article_data.get('primary_keyword', ''),
-                "_yoast_wpseo_schema": schema_markup,
+                "_rank_math_title": seo_meta['title'],
+                "_rank_math_description": seo_meta['description'],
             },
-            # RankMath compatible
-            "rank_math_title": seo_meta['title'],
-            "rank_math_description": seo_meta['description'],
         }
 
         try:
@@ -919,10 +914,31 @@ class WordPressPublisher:
                 cat_id = self.get_or_create_category(article_data['category'])
                 post_data["categories"] = [cat_id]
 
-            # Handle tags
+            # Handle tags - add theme tags + platform tags
+            all_tags = []
             if 'tags' in article_data:
-                tag_ids = self.get_or_create_tags(article_data['tags'])
+                all_tags.extend(article_data['tags'])
+
+            # Add theme-specific tag (only ONE per post, randomly picked)
+            import random
+            theme_tag = random.choice(['featured', 'trending', 'picks'])
+            all_tags.append(theme_tag)
+
+            # Add platform-specific tag based on category
+            category = article_data.get('category', '').lower()
+            if 'windows' in category:
+                all_tags.append('windows')
+            elif 'android' in category:
+                all_tags.append('android')
+            elif 'ios' in category or 'iphone' in category or 'apple' in category:
+                all_tags.append('ios')
+            elif 'linux' in category:
+                all_tags.append('linux')
+
+            if all_tags:
+                tag_ids = self.get_or_create_tags(all_tags)
                 post_data["tags"] = tag_ids
+                print(f"  [WP] Added tags: {all_tags}")
 
             # Set featured image (first uploaded image)
             images = article_data.get('images', [])

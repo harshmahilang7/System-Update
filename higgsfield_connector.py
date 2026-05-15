@@ -102,16 +102,18 @@ Style: Professional editorial photography, premium aesthetic, photorealistic, na
         try:
             print(f"  [HF] Generating: {prompt[:50]}...")
 
-            # Build Higgsfield command - optimized for credits (lower resolution)
-            cmd = f'& {{higgsfield generate create gpt_image_2 --prompt "{prompt}" --aspect_ratio 16:9 --resolution 1024 --wait}}'
+            # Build Higgsfield command - Low quality, 1K for credit savings
+            # Use triple quotes for proper PowerShell escaping
+            escaped_prompt = prompt.replace('"', '""').replace("'", "''").replace("\n", " ").replace("—", "-").replace("–", "-")
 
-            # Run command via PowerShell
+            cmd = f'higgsfield generate create gpt_image_2 --prompt "{escaped_prompt}" --aspect_ratio 16:9 --resolution 1k --quality low --wait'
+
+            # Run command via PowerShell - use list form to avoid shell parsing issues
             result = subprocess.run(
-                ["powershell", "-NoProfile", "-Command", cmd],
+                ['powershell', '-NoProfile', '-Command', cmd],
                 capture_output=True,
                 text=True,
-                timeout=300,
-                shell=False
+                timeout=300
             )
 
             if result.returncode == 0:
@@ -127,11 +129,19 @@ Style: Professional editorial photography, premium aesthetic, photorealistic, na
                         print(f"  [HF] Saved: {saved_path}")
                         return saved_path
 
-                print(f"  [HF] Command succeeded, output: {output[:100]}")
-                return output_path
+                # No URL found but command succeeded - check output for clues
+                print(f"  [HF] Command succeeded but no URL extracted")
+                print(f"  [HF] Output: {output[:200]}")
+                return None
 
             else:
-                print(f"  [HF] Error: {result.stderr[:100] if result.stderr else result.stdout[:100]}")
+                stderr = result.stderr.strip() if result.stderr else ""
+                stdout = result.stdout.strip() if result.stdout else ""
+                print(f"  [HF] Error (code {result.returncode})")
+                if stderr:
+                    print(f"  [HF] stderr: {stderr[:150]}")
+                if stdout:
+                    print(f"  [HF] stdout: {stdout[:150]}")
                 return None
 
         except subprocess.TimeoutExpired:
@@ -148,7 +158,10 @@ Style: Professional editorial photography, premium aesthetic, photorealistic, na
         """Extract image URL from Higgsfield output"""
         import re
 
-        # Look for URL patterns
+        if not output:
+            return None
+
+        # Look for URL patterns with image extensions
         url_pattern = r'https?://[^\s]+\.(png|jpg|jpeg|webp)'
         match = re.search(url_pattern, output, re.IGNORECASE)
         if match:
@@ -160,6 +173,12 @@ Style: Professional editorial photography, premium aesthetic, photorealistic, na
             url = match2.group(0)
             if 'higgsfield' in url.lower() or 'cloudfront' in url.lower():
                 return url
+
+        # Try to find any generic https URL as fallback
+        url_pattern3 = r'https://[^\s"\'<>]+'
+        match3 = re.search(url_pattern3, output)
+        if match3:
+            return match3.group(0)
 
         return None
 
@@ -300,7 +319,7 @@ Style: Professional editorial photography, premium aesthetic, photorealistic, na
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             slug = self._slugify(topic)
             filename = f"{timestamp}_{slug}_{img_type_name}.png"
-            output_dir = Path("images")
+            output_dir = Path("images").resolve()
             output_dir.mkdir(exist_ok=True)
             output_path = str(output_dir / filename)
 
